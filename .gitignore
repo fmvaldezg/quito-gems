@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.local
+.DS_Store
+
+# Local copies of city data. Never commit them: the license is not confirmed.
+.cache/
