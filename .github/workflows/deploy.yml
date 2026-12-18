@@ -1,0 +1,50 @@
+# Builds the site and publishes it to GitHub Pages on every push to main.
+# One-time setup on GitHub: Settings → Pages → Source: "GitHub Actions".
+# The site is served at https://<user>.github.io/quito-gems/ (vite.config.ts uses relative paths).
+
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  # Also lets you run it by hand from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deploy at a time; a newer push waits rather than cancelling one in progress.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Unit tests use small invented fixtures and need no network.
+      # The reference check (npm run check:reference) reads the city server, so it is not run here.
+      - run: npm test
+      - run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
