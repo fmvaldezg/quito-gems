@@ -180,6 +180,9 @@ export const GEMS: GemDef[] = [
 export const isPlaceGem = (id: GemId): id is PlaceGemId => GEMS.some((g) => g.id === id && g.source === 'places');
 
 /** The OpenStreetMap places, prepared by scripts/prepare-osm.mjs. Relative to the site's base. */
+/** Street photo dots, from least to most green (0%, 15%, 30% and above). */
+export const LEAFY_RAMP = ['#e3ecd5', '#7fb069', '#2f6b1f'] as const;
+
 export const PLACES_FILE = 'data/osm-places.geojson';
 /** A place gem with fewer places than this inside the urban parishes is hidden. */
 export const MIN_PLACES = 10;

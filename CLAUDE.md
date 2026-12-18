@@ -19,6 +19,7 @@ Inspired by GoodNeighbors, a Philadelphia hackathon app: https://goodneighbors.h
 - MapLibre GL JS 5.x, at least 5.24.2 (the prototype uses 5.24.0, which has a critical XSS advisory, GHSA-jrc7-96c5-q579)
 - Background map: OpenFreeMap, `https://tiles.openfreemap.org/styles/positron`, no API key
 - `h3-js` 4.x for the hexagon grid
+- Gem icons from Pinhead (https://pinhead.ink, v16.26.0, CC0, no credit required), copied as SVG paths into `src/icons.ts`: no package
 - Vitest 4.x for unit tests (Vitest 5 needs Node 22; the development machine has Node 20.20)
 - Static hosting (GitHub Pages or Cloudflare Pages). No backend and no database: the original app died because its database went away.
 
@@ -34,6 +35,7 @@ src/hex.ts                  hexagon grid and its measures (pure functions)
 src/barrio.ts               barrio names, measures and ranking (pure functions)
 src/model.ts                builds hexagons and barrios together, in the worker (pure functions)
 src/score.ts                numbers + weights -> ranking (pure functions)
+src/icons.ts                one Pinhead icon path per gem
 src/map.ts                  MapLibre setup and layers
 src/ui/                     sliders, ranking, parish detail
 src/ui/text.ts              all interface text in English, and the current language (TEXT)
@@ -289,7 +291,7 @@ Built in `src/barrio.ts`, measured with the hexagons in `src/model.ts` (in the s
 
 The user is collecting sources for more gems. To add one:
 
-1. **A place gem from OpenStreetMap** (counted, like markets): add a rule to `RULES` and its tags to `FILTERS` in `scripts/prepare-osm.mjs`, re-run it, then add the id to `PlaceGemId` and `GEMS` in `src/config.ts` (with a color and a slider group) and its words to `gems` in both `src/ui/text.ts` and `src/ui/text.es.ts`. Scoring, the 800 m counts, barrio averages, the map dots and hiding under 10 places all follow from `source: 'places'`. Add it to a preset if it fits.
+1. **A place gem from OpenStreetMap** (counted, like markets): add a rule to `RULES` and its tags to `FILTERS` in `scripts/prepare-osm.mjs`, re-run it, then add the id to `PlaceGemId` and `GEMS` in `src/config.ts` (with a color and a slider group), an icon to `ICONS` in `src/icons.ts` (the type check asks for it), and its words to `gems` in both `src/ui/text.ts` and `src/ui/text.es.ts`. Scoring, the 800 m counts, barrio averages, the map dots and hiding under 10 places all follow from `source: 'places'`. Add it to a preset if it fits.
 2. **A gem from another source** (a city layer, a file the user supplies): it needs its own loading, a measure in `measure.ts` (parishes) and `measureAt` in `hex.ts` (hexagons and barrios), a `value`/`hexValue` case, and a map layer. Check the license first, and record the source under "Data sources". Return `null` from `value`/`hexValue` where the gem has no data, so the place is left out of that gem rather than scored 0. A slow source can be `late` (loaded after parish mode is on screen) and `parallelPages`.
 3. Confirm each new gem with the user (Roadmap item 4), update the counts here, and add tests.
 
@@ -322,9 +324,10 @@ The user is collecting sources for more gems. To add one:
 
 - Desktop: sliders on the left, map in the middle, ranking on the right. Phone: map, then sliders, then ranking, with no sideways scrolling at 360 px.
 - Clicking a parish, on the map or in the list, opens the reasons for its score: points, real value and unit for each gem.
+- **Gem icons** (2026-12-18, user's request to try Pinhead): each slider shows its gem's icon in the gem's color. On the map, Metro entrances and places are colored dots up to zoom 13.5 (`ICON_ZOOM` in `src/map.ts`) and round badges with the white icon from there, all shown even where they touch. The "Map symbols" list shows the badges. Parks, ravines, bike lanes and street photos keep their fills, lines and dots on the map. Icons: Park space `tree_beside_bench_with_backrest`, Number of parks `conifer_tree_beside_oval_broadleaved_tree`, Leafy parks `oval_broadleaved_tree`, Leafy streets `leaf`, Green ravines `snowcapped_mountain_valley`, Bike lanes `bicycle`, Metro `transit_vehicle_with_destination_display_on_railway_track_in_tunnel`, Markets `market_stall`, Libraries `open_book`, Museums and arts `classical_building`, Playgrounds `play_structure_with_slide`, Sports fields `soccer_ball`, Lookouts `binoculars`.
 - Sliders work by keyboard and have labels. Do not rely on color alone.
 - Sliders are grouped under headings (`group` on each gem in `GEMS`, order in `GEM_GROUPS`, words in `TEXT.groups`): Green, Getting around, Markets and culture, Play and outdoors. A heading with no gem to show is skipped. Breakdowns list gems in the same order. A new gem needs a group. (User, 2026-12-17.)
-- The "Show gems on the map" checkbox sits on the map, above the color key (bottom left). The key is raised to clear the map credit, and the credit is kept narrower than the map so it never covers the key. (User, 2026-12-18.)
+- The "Show gems on the map" checkbox sits on the map, above the color key (bottom left). Under it, a collapsible "Map symbols" list (closed at start) shows the symbol of each gem drawn on the map right now, and the numbered top-3 pins (`drawSymbols` in `src/ui/overlay.ts`, called from `update()`). It keeps its open state across redraws and language switches. The key is raised to clear the map credit, and the credit is kept narrower than the map so it never covers the key. (User, 2026-12-18.)
 - **Spanish and English** (2026-12-18). The page opens in Spanish, title "Vivir en Quito" (English keeps "Quito Gems"); an Español / English switch at the top of the left panel changes it in place, without reloading, and the choice is saved. Spanish uses "tú", "habitantes", "puntaje", and avoids the word "joyas" (the name has no "gems"). Numbers and dates follow the language: es-EC writes 1.234,5. (User, 2026-12-18.)
 - All interface text is in `src/ui/text.ts` (English) and `src/ui/text.es.ts` (Spanish), with the same keys: the type check fails if one is missing, and `tests/text.test.ts` fails if a Spanish string is left equal to the English. Read `TEXT` when drawing, never store its strings at module level, so a switch rewords everything. Use `fmt`, `fmtDate` and `fmtDay` from `src/ui/format.ts` for numbers and dates. Notices are kept as functions (`note` in `main.ts`) for the same reason. MapLibre's own labels (zoom buttons, credits) are `mapUi`; `map.setLanguage()` re-adds those controls.
 - Keep Spanish names and accents as they are (Iñaquito, Puengasí, Guamaní).

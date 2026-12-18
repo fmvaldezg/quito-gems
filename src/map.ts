@@ -2,9 +2,10 @@
 
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { BASEMAP_STYLE, BIKE_EXISTING, GEMS, type Mode, type PlaceGemId } from './config';
+import { BASEMAP_STYLE, BIKE_EXISTING, GEMS, LEAFY_RAMP, type Mode, type PlaceGemId } from './config';
 import type { BBox, Feature, FeatureCollection, Geometry, Point } from './geo';
 import { hexRing } from './hex';
+import { ICON_GRID, ICONS } from './icons';
 import { titleCase, type CityData, type GviProps } from './measure';
 import { fmt, fmtDay } from './ui/format';
 import { TEXT } from './ui/text';
@@ -16,6 +17,48 @@ const asData = <P,>(x: FeatureCollection<P>): SourceData => x as unknown as Sour
 
 /** Below this zoom a click always picks a parish or hexagon; above it, a click on a gem shows that gem. */
 const GEM_CLICK_ZOOM = 12.5;
+/** From this zoom, Metro entrances and places are round markers with their icon instead of dots. */
+const ICON_ZOOM = 13.5;
+/** Marker size in CSS pixels at full size, and the pixel ratio it is drawn at. */
+const BADGE_PX = 22;
+const BADGE_RATIO = 2;
+
+/** A round marker: the gem's color, a white rim, and its Pinhead icon in white. */
+function badgeImage(d: string, color: string): ImageData {
+  const size = BADGE_PX * BADGE_RATIO;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, size / 2 - BADGE_RATIO, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 1.5 * BADGE_RATIO;
+  ctx.strokeStyle = '#fff';
+  ctx.stroke();
+  const icon = 12 * BADGE_RATIO;
+  ctx.translate((size - icon) / 2, (size - icon) / 2);
+  ctx.scale(icon / ICON_GRID, icon / ICON_GRID);
+  ctx.fillStyle = '#fff';
+  ctx.fill(new Path2D(d));
+  return ctx.getImageData(0, 0, size, size);
+}
+
+/** Symbol layer drawing badges for the points of a source, from ICON_ZOOM. */
+const badgeLayer = (id: string, source: string, image: Expr | string, filter?: Expr): maplibregl.SymbolLayerSpecification => ({
+  id,
+  type: 'symbol',
+  source,
+  minzoom: ICON_ZOOM,
+  ...(filter ? { filter } : {}),
+  layout: {
+    'icon-image': image,
+    'icon-size': ['interpolate', ['linear'], ['zoom'], ICON_ZOOM, 0.75, 16, 1],
+    // Every place is shown, even where markers touch: hiding some would understate a gem.
+    'icon-allow-overlap': true,
+    'icon-ignore-placement': true,
+  },
+});
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 type Expr = maplibregl.ExpressionSpecification;
@@ -241,7 +284,7 @@ export function createMap(o: MapOptions): MapView | null {
       source: 'leafy',
       layout: { visibility: 'none' },
       paint: {
-        'circle-color': ['interpolate', ['linear'], ['coalesce', ['get', 'greenview'], 0], 0, '#e3ecd5', 15, '#7fb069', 30, '#2f6b1f'],
+        'circle-color': ['interpolate', ['linear'], ['coalesce', ['get', 'greenview'], 0], 0, LEAFY_RAMP[0], 15, LEAFY_RAMP[1], 30, LEAFY_RAMP[2]],
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 15, 4],
       },
     });
@@ -251,11 +294,13 @@ export function createMap(o: MapOptions): MapView | null {
       // ['match', ['get', 'cat'], 'market', '#8a3ffc', …, fallback]
       const pairs = GEMS.filter((g) => g.source === 'places').flatMap((g) => [g.id, g.color]);
       const color = ['match', ['get', 'cat'], ...pairs, '#56607a'] as unknown as Expr;
+      for (const g of GEMS) if (g.source === 'places') map.addImage(`gem-${g.id}`, badgeImage(ICONS[g.id].d, g.color), { pixelRatio: BADGE_RATIO });
       add(
         {
           id: 'places',
           type: 'circle',
           source: 'places',
+          maxzoom: ICON_ZOOM,
           filter: ['in', ['get', 'cat'], ['literal', []]],
           paint: {
             'circle-color': color,
@@ -266,7 +311,8 @@ export function createMap(o: MapOptions): MapView | null {
         },
         false,
       );
-      gemLayers.push('places');
+      add(badgeLayer('places-icons', 'places', ['concat', 'gem-', ['get', 'cat']], ['in', ['get', 'cat'], ['literal', []]]), false);
+      gemLayers.push('places', 'places-icons');
     }
     if (o.data.metro) {
       const doors = o.data.metro.features.filter((f) => f.geometry);
@@ -276,6 +322,7 @@ export function createMap(o: MapOptions): MapView | null {
           id: 'metro',
           type: 'circle',
           source: 'metro',
+          maxzoom: ICON_ZOOM,
           paint: {
             'circle-color': '#d3222f',
             'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 3, 15, 8],
@@ -285,24 +332,29 @@ export function createMap(o: MapOptions): MapView | null {
         },
         false,
       );
-      gemLayers.push('metro');
+      const metroColor = GEMS.find((g) => g.id === 'metro')!.color;
+      map.addImage('gem-metro', badgeImage(ICONS.metro.d, metroColor), { pixelRatio: BADGE_RATIO });
+      add(badgeLayer('metro-icons', 'metro', 'gem-metro'), false);
+      gemLayers.push('metro', 'metro-icons');
     }
 
     map.on('click', (e) => {
       const hit = gemLayers.length ? map.queryRenderedFeatures(e.point, { layers: gemLayers })[0] : undefined;
       if (hit && map.getZoom() >= GEM_CLICK_ZOOM) {
         const a = hit.properties as Record<string, unknown>;
+        // A badge layer shows the same features as its dot layer.
+        const layer = hit.layer.id.replace(/-icons$/, '');
         const gemName = (cat: unknown) => (GEMS.some((g) => g.id === cat) ? TEXT.gems[cat as PlaceGemId].name : '');
         const [title, sub] =
-          hit.layer.id === 'metro'
+          layer === 'metro'
             ? [TEXT.popup.metro, '']
-            : hit.layer.id === 'bikes'
+            : layer === 'bikes'
               ? [TEXT.popup.bike, titleCase(a.vias)]
-              : hit.layer.id === 'places'
+              : layer === 'places'
                 ? [a.name ? String(a.name) : TEXT.popup.unnamedPlace(gemName(a.cat)), a.name ? gemName(a.cat) : '']
-                : hit.layer.id === 'leafy'
+                : layer === 'leafy'
                   ? [TEXT.popup.leafy, TEXT.popup.leafyValue(fmt(Number(a.greenview), 0))]
-                : hit.layer.id === 'ravines'
+                : layer === 'ravines'
                   ? [TEXT.popup.ravine, a.superf_ha ? fmt(Number(a.superf_ha), 2) + ' ha' : '']
                   : [a.nombre ? titleCase(a.nombre) : TEXT.popup.unnamedPark, a.area_ha ? fmt(Number(a.area_ha), 2) + ' ha' : ''];
         // Built with textContent, so outside text never becomes HTML.
@@ -393,7 +445,9 @@ export function createMap(o: MapOptions): MapView | null {
     show('parks', s.layers.parks);
     show('bikes', s.layers.bikes);
     show('metro', s.layers.metro);
-    if (map.getLayer('places')) map.setFilter('places', ['in', ['get', 'cat'], ['literal', s.layers.places]]);
+    show('metro-icons', s.layers.metro);
+    for (const id of ['places', 'places-icons'])
+      if (map.getLayer(id)) map.setFilter(id, ['in', ['get', 'cat'], ['literal', s.layers.places]]);
 
     pins.forEach((m) => m.remove());
     pins = s.pins.map((p, i) => {

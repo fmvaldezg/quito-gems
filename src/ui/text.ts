@@ -50,6 +50,17 @@ const EN = {
     outdoors: 'Outdoors',
   } satisfies Record<PresetId, string>,
   showGems: 'Show gems on the map',
+  symbolsTitle: 'Map symbols',
+  /** The symbols list; place gems use their own names. */
+  symbols: {
+    parks: 'Parks',
+    leafy: 'Street photo: darker is greener',
+    ravines: 'Protected ravines',
+    bike: 'Bike lane',
+    metro: 'Metro entrance',
+    pins: 'Top 3 in the list',
+    none: 'Turn up a slider to see its gems here.',
+  },
   compare: 'Compare amounts',
   byArea: 'By area',
   byPeople: 'By residents',

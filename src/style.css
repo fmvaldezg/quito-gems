@@ -24,8 +24,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #f2a900;outline-offse
 .gem-group{margin-top:18px}
 .gem-group-title{font:700 13px/1.2 system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);margin:0 0 2px}
 .gem{padding:10px 0;border-top:1px solid var(--rule)}
-.gem label{display:flex;align-items:baseline;gap:8px;font-weight:600}
-.gem i{flex:none;width:11px;height:11px;border-radius:50%}
+.gem label{display:flex;align-items:center;gap:8px;font-weight:600}
+.gem .icon{flex:none;align-self:center}
 .gem output{margin-left:auto;font-weight:500;font-size:14px;color:var(--soft)}
 .gem small{display:block;color:var(--soft);font-size:13px}
 .gem input{width:100%;height:28px;margin:2px 0 0;accent-color:var(--blue);cursor:pointer}
@@ -51,6 +51,21 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
 .map-key{position:absolute;left:12px;bottom:40px;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:calc(100% - 24px)}
 .legend{background:#fff;border-radius:8px;padding:8px 12px;font-size:13px;box-shadow:0 1px 4px #0003;max-width:100%}
 #gems-toggle{padding:0 12px}
+.symbols{margin:0 0 8px;font-size:13px;color:var(--ink)}
+.symbols summary{min-height:28px;display:flex;align-items:center;gap:6px;font-weight:600;color:var(--soft)}
+.symbols summary::before{content:"▸";font-size:11px}
+.symbols[open] summary::before{content:"▾"}
+.symbols summary::-webkit-details-marker{display:none}
+.symbols summary{list-style:none}
+.symbols ul{list-style:none;margin:2px 0 0;padding:0;max-height:38vh;overflow-y:auto}
+.symbols li{display:flex;align-items:center;gap:8px;min-height:22px}
+.sym-box{flex:none;width:24px;display:flex;justify-content:center}
+.sym{display:block}
+.sym.fill{width:16px;height:12px;border-radius:3px;opacity:.85}
+.sym.line{width:20px;height:4px;border-radius:2px}
+.sym.badge{width:19px;height:19px;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px #0003;display:flex;align-items:center;justify-content:center}
+.sym.ramp-dots{width:22px;height:8px;border-radius:4px}
+.sym.pin{width:18px;height:18px;border-radius:50%;background:var(--red);color:#fff;border:1.5px solid #fff;box-shadow:0 0 0 1px #0003;font:800 10px/15px "Red Hat Display",system-ui,sans-serif;text-align:center;font-style:normal}
 /* Keep the expanded map credit to the right of the key, so it never covers it. */
 #map .maplibregl-ctrl-bottom-right{max-width:calc(100% - 220px)}
 .legend .ramp{display:block;width:150px;height:8px;border-radius:4px;background:linear-gradient(90deg,#e6ecfa,#7f9fdf,#1b3f94);margin:4px 0}

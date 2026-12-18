@@ -2,6 +2,7 @@
 // Its listeners are on #prefs itself (main.ts), so redrawing it in another language keeps them.
 
 import { GEM_GROUPS, PRESETS, type GemDef, type PresetId } from '../config';
+import { iconSvg } from '../icons';
 import { esc } from './format';
 import type { State } from './state';
 import { LANG, LANG_NAMES, LANGS, TEXT } from './text';
@@ -45,7 +46,7 @@ export function drawPrefs(s: State, gems: GemDef[]): void {
     const t = TEXT.gems[g.id];
     const level = esc(TEXT.levels[v]);
     return `<div class="gem ${v ? '' : 'off'}">
-        <label for="g-${g.id}"><i style="background:${g.color}" aria-hidden="true"></i><span>${esc(t.name)}</span><output id="o-${g.id}" for="g-${g.id}">${level}</output></label>
+        <label for="g-${g.id}">${iconSvg(g.id, g.color, 18)}<span>${esc(t.name)}</span><output id="o-${g.id}" for="g-${g.id}">${level}</output></label>
         <small id="h-${g.id}">${esc(t.hint)}</small>
         <input type="range" id="g-${g.id}" data-gem="${g.id}" min="0" max="${TEXT.levels.length - 1}" step="1" value="${v}" aria-valuetext="${level}" aria-describedby="h-${g.id}">
       </div>`;

@@ -34,7 +34,7 @@ import {
   type PlaceCounts,
 } from './measure';
 import { rank } from './score';
-import { drawGemsToggle, drawLegend, drawModeSwitch, type Statuses } from './ui/overlay';
+import { drawGemsToggle, drawLegend, drawModeSwitch, drawSymbols, type Statuses } from './ui/overlay';
 import { drawPrefs, drawPrefsShell, updateSliderLabel } from './ui/prefs';
 import {
   barrioLabel,
@@ -185,6 +185,7 @@ function update(): void {
     };
   }
   drawLegend(state.mode, TUNING);
+  drawSymbols(layers, scene.pins.length > 0);
   map?.draw(scene);
   saveState(state);
 }
