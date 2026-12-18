@@ -1,0 +1,222 @@
+// Spanish interface wording. Same keys as the English in text.ts; see the notes there.
+// Written for Quito: "tú", "habitantes", "puntaje", and numbers as 1.234,5 (es-EC).
+
+import type { Text } from './text';
+
+export const ES: Text = {
+  htmlLang: 'es',
+  locale: 'es-EC',
+  langLabel: 'Idioma',
+  mapUi: {
+    'Map.Title': 'Mapa',
+    'NavigationControl.ZoomIn': 'Acercar',
+    'NavigationControl.ZoomOut': 'Alejar',
+    'AttributionControl.ToggleAttribution': 'Mostrar u ocultar créditos',
+    'Popup.Close': 'Cerrar',
+  },
+  title: 'Vivir en Quito',
+  intro: 'Di qué te importa y descubre qué partes del Quito urbano se ajustan mejor a ti.',
+  levels: ['Nada', 'Poco', 'Algo', 'Importante', 'Esencial'],
+  groups: {
+    green: 'Verde',
+    transit: 'Movilidad',
+    culture: 'Mercados y cultura',
+    outdoors: 'Juego y aire libre',
+  },
+  presets: {
+    everything: 'Un poco de todo',
+    green: 'Verde',
+    carfree: 'Sin carro',
+    culture: 'Cultura',
+    outdoors: 'Aire libre',
+  },
+  showGems: 'Mostrar en el mapa lo que te importa',
+  compare: 'Comparar cantidades',
+  byArea: 'Por superficie',
+  byPeople: 'Por habitantes',
+  loading: 'Cargando datos de la ciudad…',
+  mapLabel: 'Mapa de Quito',
+  legendTitle: 'Coincidencia con lo que elegiste',
+  legendLow: 'Baja',
+  legendHigh: 'Alta',
+
+  gems: {
+    space: {
+      name: 'Espacio de parques',
+      hint: 'Cuánta superficie de parque hay',
+      unit: { area: '% de la parroquia es parque', people: 'm² de parque por habitante' },
+      hexUnit: 'ha de parque a menos de 800 m',
+    },
+    near: {
+      name: 'Número de parques',
+      hint: 'Muchos parques, aunque sean pequeños',
+      unit: { area: 'parques por km²', people: 'parques por cada 10.000 habitantes' },
+      hexUnit: 'parques a menos de 800 m',
+    },
+    tree: {
+      name: 'Parques arbolados',
+      hint: 'Parte de los parques cubierta por árboles',
+      unit: { area: '% de los parques tiene árboles' },
+      hexUnit: '% de esos parques tiene árboles',
+    },
+    bike: {
+      name: 'Ciclovías',
+      hint: 'Ciclovías existentes según el levantamiento municipal de 2023',
+      unit: { area: 'km de ciclovía por km²', people: 'km de ciclovía por cada 10.000 habitantes' },
+      hexUnit: 'km de ciclovía a menos de 800 m',
+    },
+    metro: {
+      name: 'Metro a pie',
+      hint: 'Parte de la parroquia a menos de 800 m de una entrada (en línea recta)',
+      unit: { area: '% a menos de 800 m del Metro' },
+      hexUnit: 'm hasta la entrada del Metro más cercana',
+    },
+    ravine: {
+      name: 'Quebradas verdes',
+      hint: 'Quebradas protegidas; muchas son empinadas o no se pueden recorrer',
+      unit: { area: '% de la parroquia es quebrada protegida', people: 'm² de quebrada protegida por habitante' },
+      hexUnit: 'ha de quebrada protegida a menos de 800 m',
+    },
+    leafy: {
+      name: 'Calles verdes',
+      hint: 'Verde que se ve desde la calle, en fotos de 2014–15; no cubren todo Quito',
+      unit: { area: '% de la vista de la calle es verde' },
+      hexUnit: '% de la vista de la calle a menos de 800 m es verde',
+      noData: 'Hay muy pocas fotos de la calle aquí, así que esto no cuenta en el puntaje',
+    },
+    market: {
+      name: 'Mercados',
+      hint: 'Mercados municipales y ferias',
+      unit: { area: 'mercados por km²', people: 'mercados por cada 10.000 habitantes' },
+      hexUnit: 'mercados a menos de 800 m',
+    },
+    library: {
+      name: 'Bibliotecas',
+      hint: 'Bibliotecas y cajas de libros libres',
+      unit: { area: 'bibliotecas por km²', people: 'bibliotecas por cada 10.000 habitantes' },
+      hexUnit: 'bibliotecas a menos de 800 m',
+    },
+    culture: {
+      name: 'Museos y artes',
+      hint: 'Museos, teatros y centros culturales',
+      unit: { area: 'lugares por km²', people: 'lugares por cada 10.000 habitantes' },
+      hexUnit: 'museos, teatros o centros culturales a menos de 800 m',
+    },
+    play: {
+      name: 'Juegos infantiles',
+      hint: 'Áreas de juegos públicas',
+      unit: { area: 'áreas de juegos por km²', people: 'áreas de juegos por cada 10.000 habitantes' },
+      hexUnit: 'áreas de juegos a menos de 800 m',
+    },
+    lookout: {
+      name: 'Miradores',
+      hint: 'Miradores con vista a la ciudad',
+      unit: { area: 'miradores por km²', people: 'miradores por cada 10.000 habitantes' },
+      hexUnit: 'miradores a menos de 800 m',
+    },
+    sport: {
+      name: 'Canchas deportivas',
+      hint: 'Canchas públicas; un grupo de canchas cuenta una sola vez',
+      unit: { area: 'canchas por km²', people: 'canchas por cada 10.000 habitantes' },
+      hexUnit: 'canchas a menos de 800 m',
+    },
+  },
+
+  missingSource: {
+    parks: 'No se pudieron cargar los parques, así que sus opciones están ocultas.',
+    bikes: 'No se pudieron cargar las ciclovías, así que esa opción está oculta.',
+    metro: 'No se pudieron cargar las entradas del Metro, así que esa opción está oculta.',
+    ravines: 'No se pudieron cargar las quebradas, así que esa opción está oculta.',
+    gvi: 'No se pudieron cargar las fotos de la calle, así que Calles verdes está oculta.',
+    places:
+      'No se pudieron cargar los lugares de OpenStreetMap, así que mercados, bibliotecas, museos, juegos infantiles, miradores y canchas están ocultos.',
+  },
+
+  ranking: 'Clasificación',
+  allOff: 'Todas las opciones están en Nada. Sube al menos una para ver la clasificación.',
+  rankingIntro: (n: number) => `${n} parroquias urbanas. Toca una para ver por qué.`,
+  back: 'Volver a la clasificación',
+  parishFacts: (pop: string, km2: string) => `${pop} habitantes, ${km2} km²`,
+  scoreOf: (pos: number, n: number) => `de 100, puesto ${pos} de ${n}`,
+  offNotCounted: ' (en Nada, no cuenta)',
+  points: 'puntos',
+  pinLabel: (n: number, name: string) => `Número ${n}: ${name}`,
+  serverDown: 'El servidor de mapas del Municipio no respondió, así que todavía no hay nada que clasificar.',
+  retry: 'Reintentar',
+  usingCache: (date: string) => `El servidor del Municipio no está disponible. Se muestra la copia guardada el ${date}.`,
+  mapFailed: 'El mapa no pudo cargarse, pero la clasificación funciona.',
+
+  howTitle: 'Cómo se calcula el puntaje',
+  howBody: [
+    'Para cada aspecto, una parroquia obtiene de 0 a 100 según a cuántas de las demás parroquias supera. Tus opciones fijan cuánto cuenta cada aspecto, y el resultado es el promedio ponderado. Es una comparación dentro de Quito, no una calificación.',
+    'Un parque cuenta solo para la parroquia en la que lo registra el Municipio, aunque esté en un límite. La distancia al Metro se mide en línea recta: no toma en cuenta las pendientes, quebradas ni muros de Quito, y la caminata real puede ser mucho más larga.',
+    'Parroquias, habitantes, parques, ciclovías, entradas del Metro, quebradas protegidas (Plan de Uso y Gestión del Suelo 2024), verde de las calles (Green View Index de Treepedia, un proyecto del MIT Senseable City Lab, a partir de fotos de la calle de 2014–15) y población del censo: servidor de mapas del Municipio de Quito. Límites de barrios: Municipio de Quito, 2016. Edificaciones del censo: INEC, cartografía censal 2022.',
+    'Mercados, bibliotecas, museos y artes, juegos infantiles, miradores y canchas: © colaboradores de OpenStreetMap (ODbL). Los mapean voluntarios, así que la cobertura varía según la zona; un lugar que falta baja el puntaje de su zona. Un lugar cuenta para la parroquia en la que está.',
+    'Calles verdes promedia cuánto de la vista de la calle es verde en fotos de 2014–15. Las fotos no cubren el extremo sur ni el extremo norte: donde hay muy pocas, este aspecto queda fuera del puntaje de ese lugar en vez de contar como cero.',
+    'En el modo de hexágonos, cada hexágono se mide por lo que hay a menos de 800 m de su centro, incluso al otro lado de un límite parroquial. Los habitantes se estiman con el censo 2022: la población de cada sector censal se reparte entre sus edificaciones que pueden ser viviendas, sin contar parques, canchas, escuelas, iglesias, comercios ni lotes vacíos (edificaciones de la cartografía censal 2022 del INEC). Un sector sin esas edificaciones se reparte por igual en su superficie.',
+    'En el modo de barrios, cada barrio se mide desde los lugares donde viven sus habitantes: lo que hay a menos de 800 m de cada lugar, promediado según cuántas personas viven ahí. El terreno vacío dentro de un barrio no cuenta.',
+  ],
+
+  modeLabel: 'Ver la coincidencia por',
+  modes: { parish: 'Parroquias', barrio: 'Barrios', hex: 'Hexágonos' },
+  preparing: { barrio: 'Barrios…', hex: 'Hexágonos…' },
+  preparingTitle: { barrio: 'Preparando barrios', hex: 'Preparando hexágonos' },
+  hexUnavailable:
+    'No se pudieron cargar los datos de población, así que los modos de barrios y hexágonos no están disponibles.',
+  hexFailed: 'No se pudieron preparar los barrios y hexágonos, así que esos modos no están disponibles.',
+  barrioUnavailable: 'No se pudieron cargar los límites de barrios, así que el modo de barrios no está disponible.',
+  legendNoScore: (n: number) => `Menos de ${n} habitantes: sin puntaje`,
+  noScore: (n: number) => `Aquí viven menos de ${n} personas, así que no tiene puntaje y no se compara.`,
+  straightLine:
+    'Las distancias son en línea recta. Las pendientes y quebradas de Quito pueden hacer que la caminata real sea mucho más larga.',
+  placeIn: (barrio: string, parish: string) => `${barrio}, ${parish}`,
+
+  bestBarrios: 'Mejores barrios',
+  barrioIntro: (scored: string, total: string) =>
+    `${scored} de ${total} barrios tienen habitantes y se comparan. Toca uno para ver por qué.`,
+  searchLabel: 'Buscar un barrio o parroquia',
+  searchNone: 'Ningún barrio coincide con ese nombre.',
+  searchMore: (shown: number, n: number) => `Se muestran ${shown} de ${n} resultados. Escribe más para acotarlos.`,
+  noScoreShort: 'sin puntaje',
+  unnamedBarrio: 'Barrio sin nombre',
+  side: (s: 'north' | 'south' | 'east' | 'west' | number) =>
+    typeof s === 'number' ? `(${s})` : `(${({ north: 'norte', south: 'sur', east: 'este', west: 'oeste' } as const)[s]})`,
+  backBarrios: 'Volver a los barrios',
+  barrioFacts: (parish: string, pop: string, km2: string) => `${parish} · unos ${pop} habitantes · ${km2} km²`,
+  barrioScoreOf: (pos: number, n: number) => `de 100, puesto ${pos} de ${n} barrios con habitantes`,
+  barrioAverages:
+    'Cada valor es lo que los habitantes tienen a menos de 800 m, promediado según dónde viven dentro del barrio.',
+  barrioCompare:
+    'El puntaje de un barrio lo compara con otros barrios. No se puede comparar con el de una parroquia ni con el de un hexágono.',
+  barrioSource: 'Los límites de barrios son del mapa municipal de 2016. Algunos pueden haber cambiado.',
+  bestAreas: 'Mejores zonas',
+  hexIntro: (pct: number, n: string) =>
+    `Cada zona une hexágonos vecinos que están en el ${pct}% mejor de ${n} hexágonos con habitantes. Toca una para ver su mejor hexágono.`,
+  hexCompare:
+    'El puntaje de un hexágono lo compara con otros hexágonos. No se puede comparar con el de una parroquia ni con el de un barrio.',
+  areaHexes: (n: number) => (n === 1 ? '1 hexágono' : `${n} hexágonos`),
+  areaNear: (barrio: string) => `cerca de ${barrio}`,
+  noAreas: 'Con estas opciones, ningún hexágono tiene un puntaje mayor que 0.',
+  backAreas: 'Volver a las zonas',
+  hexTitle: (place: string) => `Hexágono en ${place}`,
+  hexResidents: (pop: string) => `Unos ${pop} habitantes`,
+  hexScoreOf: (pos: number, n: number) => `de 100, puesto ${pos} de ${n} hexágonos con habitantes`,
+  noMetro: 'No hay entradas del Metro en los datos',
+  noData: 'No hay datos aquí, así que esto no cuenta en el puntaje',
+  seeBestSpots: 'Ver los mejores lugares dentro',
+
+  popup: {
+    metro: 'Entrada del Metro',
+    bike: 'Ciclovía',
+    unnamedPark: 'Parque sin nombre en los datos municipales',
+    ravine: 'Quebrada protegida',
+    leafy: 'Foto de la calle, 2014–15',
+    leafyValue: (pct: string) => `${pct}% de la vista es verde`,
+    unnamedPlace: (gem: string) => `${gem} (sin nombre en OpenStreetMap)`,
+  },
+  attribution: 'Municipio de Quito',
+  osmAttribution: '© colaboradores de OpenStreetMap',
+  inecAttribution: 'INEC, Censo 2022',
+  mitAttribution: 'Treepedia, MIT Senseable City Lab',
+  osmDate: (date: string) => `datos de OpenStreetMap del ${date}`,
+};

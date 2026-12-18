@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quito Gems</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#15203b;--soft:#56607a;--rule:#dde1ea;--blue:#1b3f94;--tint:#eef2fb;--red:#d3222f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Red Hat Text",system-ui,sans-serif;display:grid;grid-template-columns:320px 1fr 340px}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;margin:0}
+h1{font-size:32px;font-weight:800;color:var(--blue)}
+h2{font-size:20px;font-weight:700}
+p{margin:6px 0 0}
+.soft{color:var(--soft);font-size:14px}
+aside{height:100vh;overflow-y:auto;padding:20px}
+#prefs{border-right:1px solid var(--rule)}
+#results{border-left:1px solid var(--rule)}
+#map{height:100vh;background:#e9ebee;position:relative}
+button,select{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible{outline:3px solid #f2a900;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.pill{border:1px solid var(--rule);background:#fff;border-radius:99px;padding:0 14px;min-height:40px;font-size:14px;font-weight:500;cursor:pointer}
+.pill:hover{background:var(--tint)}
+.pill[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.gem{padding:10px 0;border-top:1px solid var(--rule)}
+.gem label{display:flex;align-items:baseline;gap:8px;font-weight:600}
+.gem i{flex:none;width:11px;height:11px;border-radius:50%}
+.gem output{margin-left:auto;font-weight:500;font-size:14px;color:var(--soft)}
+.gem small{display:block;color:var(--soft);font-size:13px}
+.gem input{width:100%;height:28px;margin:2px 0 0;accent-color:var(--blue);cursor:pointer}
+.gem.off label span,.gem.off output{color:#767f95}
+#list{list-style:none;margin:14px 0 0;padding:0}
+#list button{display:grid;grid-template-columns:30px 1fr 34px;align-items:center;width:100%;min-height:44px;padding:6px 4px;border:0;border-top:1px solid var(--rule);background:none;text-align:left;cursor:pointer}
+#list button:hover{background:var(--tint)}
+.n{color:var(--soft);font-size:14px;font-variant-numeric:tabular-nums}
+.s{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.bar{display:block;height:6px;border-radius:3px;background:var(--rule);margin-top:4px;overflow:hidden}
+.bar b{display:block;height:100%;border-radius:3px;background:var(--blue)}
+.big{font:800 52px/1 "Red Hat Display",system-ui,sans-serif;color:var(--blue)}
+.fact{padding:10px 0;border-top:1px solid var(--rule)}
+.fact div{display:flex;justify-content:space-between;gap:10px}
+.note{background:var(--tint);border-radius:8px;padding:10px 12px;font-size:14px;margin-top:14px}
+.note.err{background:#fdecec}
+details{margin-top:18px;font-size:14px;color:var(--soft)}
+summary{cursor:pointer;color:var(--ink);font-weight:600}
+.pin{width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;border:2px solid #fff;font:800 15px/26px "Red Hat Display",system-ui,sans-serif;text-align:center;cursor:pointer;padding:0;box-shadow:0 1px 4px #0005}
+.legend{position:absolute;left:12px;top:12px;z-index:2;background:#fff;border-radius:8px;padding:8px 12px;font-size:13px;box-shadow:0 1px 4px #0003}
+.legend span{display:block;width:150px;height:8px;border-radius:4px;background:linear-gradient(90deg,#e6ecfa,#7f9fdf,#1b3f94);margin:4px 0}
+.legend div{display:flex;justify-content:space-between}
+.check{display:flex;align-items:center;gap:8px;min-height:40px;font-size:14px;font-weight:500}
+.check input{width:20px;height:20px;accent-color:var(--blue)}
+.maplibregl-popup-content{font:14px/1.4 "Red Hat Text",system-ui,sans-serif;color:var(--ink)}
+@media(max-width:1080px){html,body{height:auto}body{grid-template-columns:1fr 1fr}#map{grid-column:1/-1;grid-row:1;height:52vh}aside{height:auto}#results{border:0}}
+@media(max-width:680px){body{grid-template-columns:1fr}#prefs{border:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<aside id="prefs">
+  <h1>Quito Gems</h1>
+  <p>Say what matters to you and see which urban parishes fit best.</p>
+  <div class="row" id="presets"></div>
+  <div id="gems"></div>
+  <div id="osm" class="note" role="status">Loading city data…</div>
+  <label class="check"><input type="checkbox" id="pins" checked> Show gems on the map</label>
+  <div class="soft">Compare amounts</div>
+  <div class="row" style="margin-top:6px">
+    <button class="pill" data-basis="area">By area</button>
+    <button class="pill" data-basis="people">By residents</button>
+  </div>
+</aside>
+<main id="map" aria-label="Map of Quito"><div class="legend">Match with your choices<span></span><div><em>Low</em><em>High</em></div></div></main>
+<aside id="results" aria-live="polite"><h2>Ranking</h2><p class="soft">Loading city data…</p></aside>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+<script>
+{
+const CITY='https://geoquito.quito.gob.ec/server/rest/services/Hosted/';
+const Q='/query?where=1%3D1&f=geojson&outSR=4326&geometryPrecision=5&outFields=';
+const SOURCES={
+  parishes:CITY+'mb_poblacion_por_parroquia_urr_v2_082026_WFL1/FeatureServer/0'+Q+'dpa_despar,pob_t,superf_ha&maxAllowableOffset=0.0001',
+  parks:CITY+'cobertura_verde_parque_a_2025/FeatureServer/0'+Q+'nombre,tipo,area_ha,m2_arbolado,estado_dato,parroquia&maxAllowableOffset=0.00005',
+  bikes:CITY+'Ciclov%C3%ADas/FeatureServer/15'+Q+'est_actual,vias,tipologia',
+  metro:CITY+'bocas_metro_p_2025/FeatureServer/0'+Q+'fid'
+};
+const OVERPASS='https://overpass.private.coffee/api/interpreter';
+const WALK=800;            // metres, straight line, counted as walking distance of the Metro
+const MIN_PLACES=10;       // hide an OpenStreetMap category with fewer places than this
+const LEVELS=['Off','A little','Somewhat','Important','Essential'];
+
+// area/people = [unit label, decimals]. Gems with one entry ignore the "compare" switch.
+const GEMS=[
+ {id:'space',name:'Park space',hint:'How much park land there is',color:'#2f8f46',area:['% of the parish is park',1],people:['m² of park per resident',1]},
+ {id:'near',name:'Number of parks',hint:'Many parks, however small',color:'#2f8f46',area:['parks per km²',1],people:['parks per 10,000 residents',1]},
+ {id:'tree',name:'Leafy parks',hint:'Share of park land under trees',color:'#14572a',area:['% of park land has trees',0]},
+ {id:'bike',name:'Bike lanes',hint:'Existing lanes in the 2023 city survey',color:'#e07a00',area:['km of lane per km²',2],people:['km of lane per 10,000 residents',2]},
+ {id:'metro',name:'Metro on foot',hint:'Share of the parish within 800 m of an entrance',color:'#d3222f',area:['% within 800 m of the Metro',0]},
+ {id:'market',name:'Markets',osm:1,hint:'Marketplaces and fairs',color:'#8a3ffc',area:['per km²',2],people:['per 10,000 residents',2]},
+ {id:'library',name:'Libraries',osm:1,hint:'Libraries and free book boxes',color:'#007d79',area:['per km²',2],people:['per 10,000 residents',2]},
+ {id:'culture',name:'Museums and arts',osm:1,hint:'Museums, theatres and arts centres',color:'#b5179e',area:['per km²',2],people:['per 10,000 residents',2]},
+ {id:'play',name:'Playgrounds',osm:1,hint:'Public playgrounds',color:'#0077b6',area:['per km²',2],people:['per 10,000 residents',2]},
+ {id:'garden',name:'Community gardens',osm:1,hint:'Shared gardens and plots',color:'#6b8e00',area:['per km²',2],people:['per 10,000 residents',2]}
+];
+const PRESETS={'A bit of everything':null,'Green':{space:4,near:3,tree:3},'Car-free':{metro:4,bike:4,near:2},'Culture':{culture:4,library:4,market:2}};
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const key=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().trim();
+const nice=s=>String(s||'').toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).replace(/ (Del|De|La) (?=\S)/g,(m,w)=>' '+w.toLowerCase()+' ');
+const fmt=(v,d)=>v.toLocaleString('en',{minimumFractionDigits:d,maximumFractionDigits:d});
+const store={get(k){try{return JSON.parse(localStorage.getItem('quitogems.'+k))}catch{return null}},set(k,v){try{localStorage.setItem('quitogems.'+k,JSON.stringify(v))}catch{}}};
+
+/* ---------- geometry ---------- */
+const MLAT=110574,MLNG=111320;
+const dist=(a,b)=>Math.hypot((a[0]-b[0])*MLNG*Math.cos(a[1]*Math.PI/180),(a[1]-b[1])*MLAT);
+const polys=g=>g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
+const lines=g=>!g?[]:g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[];
+function inRing([x,y],r){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const [a,b]=r[i],[p,q]=r[j];if((b>y)!==(q>y)&&x<(p-a)*(y-b)/(q-b)+a)c=!c}return c}
+const inside=(pt,g)=>polys(g).some(p=>inRing(pt,p[0])&&!p.slice(1).some(h=>inRing(pt,h)));
+function bbox(g){let a=[180,90,-180,-90];polys(g).forEach(p=>p[0].forEach(([x,y])=>a=[Math.min(a[0],x),Math.min(a[1],y),Math.max(a[2],x),Math.max(a[3],y)]));return a}
+
+/* ---------- measuring each parish ---------- */
+function measure(d){
+  const P=d.parishes.features.map(f=>({f,name:nice(f.properties.dpa_despar),key:key(f.properties.dpa_despar),pop:f.properties.pob_t,km2:f.properties.superf_ha/100,box:bbox(f.geometry),raw:{parkHa:0,parks:0,treeHa:0,treeBase:0,bikeKm:0,metro:0}}));
+  const by=Object.fromEntries(P.map(p=>[p.key,p]));
+  const find=pt=>P.find(p=>pt[0]>=p.box[0]&&pt[0]<=p.box[2]&&pt[1]>=p.box[1]&&pt[1]<=p.box[3]&&inside(pt,p.f.geometry));
+  for(const {properties:a} of d.parks.features){
+    const p=by[key(a.parroquia)];if(!p)continue;
+    p.raw.parks++;p.raw.parkHa+=a.area_ha||0;
+    if(a.estado_dato==='Con dato'){p.raw.treeHa+=(a.m2_arbolado||0)/1e4;p.raw.treeBase+=a.area_ha||0}
+  }
+  for(const f of d.bikes.features){
+    if(f.properties.est_actual!=='EXISTENTE')continue;
+    for(const l of lines(f.geometry))for(let i=1;i<l.length;i++){
+      const a=l[i-1],b=l[i],m=dist(a,b),n=Math.max(1,Math.ceil(m/30));
+      for(let k=0;k<n;k++){const t=(k+.5)/n,p=find([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);if(p)p.raw.bikeKm+=m/n/1000}
+    }
+  }
+  const doors=d.metro.features.filter(f=>f.geometry).map(f=>f.geometry.coordinates);
+  for(const p of P){
+    const [x0,y0,x1,y1]=p.box,N=60,pts=[];
+    for(let i=0;i<N;i++)for(let j=0;j<N;j++){const q=[x0+(x1-x0)*(i+.5)/N,y0+(y1-y0)*(j+.5)/N];if(inside(q,p.f.geometry))pts.push(q)}
+    p.raw.metro=pts.length?pts.filter(q=>doors.some(m=>dist(q,m)<=WALK)).length/pts.length:0;
+    const c=[pts.reduce((s,q)=>s+q[0],0)/pts.length,pts.reduce((s,q)=>s+q[1],0)/pts.length];
+    p.center=pts.reduce((b,q)=>dist(q,c)<dist(b,c)?q:b,pts[0]);
+  }
+  return {P,find};
+}
+function value(p,id,basis){
+  const r=p.raw,a=basis==='area';
+  if(id==='space')return a?r.parkHa/p.km2:r.parkHa*1e4/p.pop;          // ha per km² is the same number as %
+  if(id==='near')return a?r.parks/p.km2:r.parks*1e4/p.pop;
+  if(id==='tree')return r.treeBase?r.treeHa/r.treeBase*100:0;
+  if(id==='bike')return a?r.bikeKm/p.km2:r.bikeKm*1e4/p.pop;
+  if(id==='metro')return r.metro*100;
+  return a?(r[id]||0)/p.km2:(r[id]||0)*1e4/p.pop;
+}
+// 0-100: share of the other parishes this one beats (ties count half). Having none of something scores 0.
+function points(P,id,basis){
+  const v=P.map(p=>value(p,id,basis));
+  return v.map(x=>x<=0?0:100*(v.filter(y=>y<x).length+(v.filter(y=>y===x).length-1)/2)/(v.length-1));
+}
+function rank(P,ids,w,basis){
+  const total=ids.reduce((s,i)=>s+(w[i]||0),0);
+  const pts=Object.fromEntries(ids.map(i=>[i,points(P,i,basis)]));
+  P.forEach((p,n)=>{p.pts=Object.fromEntries(ids.map(i=>[i,pts[i][n]]));p.score=total?ids.reduce((s,i)=>s+(w[i]||0)*p.pts[i],0)/total:null});
+  return total?[...P].sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name)):[];
+}
+
+/* ---------- state ---------- */
+const saved=store.get('state')||{};
+const S={w:saved.w||Object.fromEntries(GEMS.map(g=>[g.id,2])),basis:saved.basis||'area',open:null};
+let data={},model=null,order=[],places=[],osmReady=false,map=null,mapReady=false,pins=[];
+const active=()=>GEMS.filter(g=>!g.osm||(osmReady&&places.filter(x=>x.cat===g.id).length>=MIN_PLACES));
+const save=()=>store.set('state',{w:S.w,basis:S.basis});
+
+/* ---------- panels ---------- */
+function drawPrefs(){
+  $('#presets').innerHTML=Object.keys(PRESETS).filter(k=>k!=='Culture'||active().some(g=>g.id==='culture')).map(k=>`<button class="pill" data-preset="${k}">${k}</button>`).join('');
+  $('#gems').innerHTML=active().map(g=>{const v=S.w[g.id]??0;return `<div class="gem ${v?'':'off'}"><label for="g-${g.id}"><i style="background:${g.color}"></i><span>${g.name}</span><output id="o-${g.id}">${LEVELS[v]}</output></label><small>${g.hint}</small><input type="range" id="g-${g.id}" data-gem="${g.id}" min="0" max="4" step="1" value="${v}" aria-valuetext="${LEVELS[v]}"></div>`}).join('');
+  document.querySelectorAll('[data-basis]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.basis===S.basis));
+}
+function drawResults(){
+  const el=$('#results');
+  if(!model)return;
+  if(!order.length){el.innerHTML='<h2>Ranking</h2><p>Every slider is off. Turn up at least one to see a ranking.</p>';return}
+  if(S.open){
+    const p=model.P.find(x=>x.key===S.open),pos=order.indexOf(p)+1;
+    el.innerHTML=`<button class="pill" data-back>Back to ranking</button><h2 style="font-size:28px;margin-top:16px">${esc(p.name)}</h2><p class="soft">${fmt(p.pop,0)} residents, ${fmt(p.km2,1)} km²</p><p><span class="big">${Math.round(p.score)}</span> <span class="soft">of 100, number ${pos} of ${order.length}</span></p><div style="margin-top:14px">`+
+    active().map(g=>{const u=g[S.basis]||g.area,off=!S.w[g.id];return `<div class="fact"${off?' style="opacity:.6"':''}><div><strong>${g.name}</strong><span class="n">${Math.round(p.pts[g.id])}</span></div><span class="bar"><b style="width:${p.pts[g.id]}%;background:${g.color}"></b></span><span class="soft">${fmt(value(p,g.id,S.basis),u[1])}${u[0][0]==='%'?'':' '}${u[0]}${off?' (off, not counted)':''}</span></div>`}).join('')+'</div>';
+    return;
+  }
+  el.innerHTML=`<h2>Ranking</h2><p class="soft">${order.length} urban parishes. Tap one to see why.</p><ol id="list">`+order.map((p,i)=>`<li><button data-open="${esc(p.key)}"><span class="n">${i+1}</span><span>${esc(p.name)}<span class="bar"><b style="width:${p.score}%"></b></span></span><span class="s">${Math.round(p.score)}</span></button></li>`).join('')+`</ol>
+  <details><summary>How the score works</summary><p>For each gem, a parish scores 0 to 100 by how many of the other parishes it beats. Your sliders set how much each gem counts, and the result is the weighted average. It is a comparison within Quito, not a grade.</p><p>A park counts only for the parish the city lists it under, even when it sits on a border. Metro distance is measured in a straight line, so hills and walls are ignored.</p><p>Parishes, residents, parks, bike lanes and Metro entrances: Municipio de Quito map server. Other places: OpenStreetMap contributors, where coverage varies by area.</p></details>`;
+}
+function update(){
+  if(!model)return;
+  order=rank(model.P,active().map(g=>g.id),S.w,S.basis);
+  drawResults();drawMap();save();
+}
+
+/* ---------- map ---------- */
+const fc=features=>({type:'FeatureCollection',features});
+function startMap(){
+  if(!window.maplibregl){$('#map').insertAdjacentHTML('beforeend','<p style="padding:90px 20px">The map library could not load, but the ranking still works.</p>');return}
+  const b=model.P.reduce((a,p)=>[Math.min(a[0],p.box[0]),Math.min(a[1],p.box[1]),Math.max(a[2],p.box[2]),Math.max(a[3],p.box[3])],[180,90,-180,-90]);
+  map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/positron',bounds:b,fitBoundsOptions:{padding:24},attributionControl:{compact:true,customAttribution:'Municipio de Quito'}});
+  map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
+  map.on('load',()=>{
+    const under=map.getStyle().layers.find(l=>l.type==='symbol')?.id;
+    map.addSource('parishes',{type:'geojson',data:fc([])});
+    map.addSource('parks',{type:'geojson',data:data.parks});
+    map.addSource('bikes',{type:'geojson',data:fc(data.bikes.features.filter(f=>f.properties.est_actual==='EXISTENTE'))});
+    map.addSource('metro',{type:'geojson',data:data.metro});
+    map.addSource('places',{type:'geojson',data:fc([])});
+    map.addLayer({id:'parishes',type:'fill',source:'parishes',paint:{'fill-color':['case',['<',['get','score'],0],'#c9ced8',['interpolate',['linear'],['get','score'],10,'#e6ecfa',50,'#7f9fdf',90,'#1b3f94']],'fill-opacity':['interpolate',['linear'],['zoom'],11,.72,14.5,.28]}},under);
+    map.addLayer({id:'parish-lines',type:'line',source:'parishes',paint:{'line-color':'#fff','line-width':1.2}},under);
+    map.addLayer({id:'parks',type:'fill',source:'parks',paint:{'fill-color':'#2f8f46','fill-opacity':.75}},under);
+    map.addLayer({id:'bikes',type:'line',source:'bikes',paint:{'line-color':'#e07a00','line-width':['interpolate',['linear'],['zoom'],10,1.6,15,4]}},under);
+    map.addLayer({id:'open',type:'line',source:'parishes',filter:['==',['get','key'],''],paint:{'line-color':'#15203b','line-width':3}},under);
+    map.addLayer({id:'places',type:'circle',source:'places',paint:{'circle-color':['get','color'],'circle-radius':['interpolate',['linear'],['zoom'],10,2.5,15,7],'circle-stroke-color':'#fff','circle-stroke-width':1}});
+    map.addLayer({id:'metro',type:'circle',source:'metro',paint:{'circle-color':'#d3222f','circle-radius':['interpolate',['linear'],['zoom'],10,3,15,8],'circle-stroke-color':'#fff','circle-stroke-width':1.2}});
+    const gemLayers=['places','metro','bikes','parks'];
+    map.on('click',e=>{
+      const hit=map.queryRenderedFeatures(e.point,{layers:gemLayers})[0];
+      if(hit&&map.getZoom()>=12.5){
+        const a=hit.properties,t={metro:['Metro entrance',''],bikes:['Bike lane',nice(a.vias)],parks:[a.nombre?nice(a.nombre):'Park without a name in the city data',a.area_ha?fmt(a.area_ha,2)+' ha':''],places:[a.name||a.label,a.name?a.label:'']}[hit.layer.id];
+        new maplibregl.Popup().setLngLat(e.lngLat).setHTML(`<strong>${esc(t[0])}</strong>${t[1]?'<br>'+esc(t[1]):''}`).addTo(map);return;
+      }
+      const p=model.find([e.lngLat.lng,e.lngLat.lat]);if(p)openParish(p.key,false);
+    });
+    map.on('mousemove',e=>{map.getCanvas().style.cursor=map.queryRenderedFeatures(e.point,{layers:['parishes']}).length?'pointer':''});
+    mapReady=true;drawMap();
+  });
+}
+function drawMap(){
+  if(!mapReady)return;
+  map.getSource('parishes').setData(fc(model.P.map(p=>({type:'Feature',geometry:p.f.geometry,properties:{key:p.key,score:p.score??-1}}))));
+  map.setFilter('open',['==',['get','key'],S.open||'']);
+  const on=$('#pins').checked,use=id=>on&&S.w[id]>0;
+  const vis=(l,v)=>map.setLayoutProperty(l,'visibility',v?'visible':'none');
+  vis('parks',use('space')||use('near')||use('tree'));vis('bikes',use('bike'));vis('metro',use('metro'));
+  map.getSource('places').setData(fc(places.filter(x=>use(x.cat)&&active().some(g=>g.id===x.cat)).map(x=>({type:'Feature',geometry:{type:'Point',coordinates:x.pt},properties:{name:x.name,label:GEMS.find(g=>g.id===x.cat).name,color:GEMS.find(g=>g.id===x.cat).color}}))));
+  pins.forEach(m=>m.remove());
+  pins=order.slice(0,3).map((p,i)=>{const b=document.createElement('button');b.className='pin';b.textContent=i+1;b.setAttribute('aria-label',`Number ${i+1}: ${p.name}`);b.onclick=e=>{e.stopPropagation();openParish(p.key,false)};return new maplibregl.Marker({element:b}).setLngLat(p.center).addTo(map)});
+}
+function openParish(k,zoom=true){
+  S.open=k;drawResults();$('#results').scrollTop=0;
+  if(mapReady){drawMap();if(zoom){const b=model.P.find(p=>p.key===k).box;map.fitBounds(b,{padding:40,maxZoom:14,animate:!matchMedia('(prefers-reduced-motion:reduce)').matches})}}
+}
+
+/* ---------- events ---------- */
+$('#gems').addEventListener('input',e=>{const id=e.target.dataset.gem,v=+e.target.value;S.w[id]=v;$('#o-'+id).textContent=LEVELS[v];e.target.setAttribute('aria-valuetext',LEVELS[v]);e.target.closest('.gem').classList.toggle('off',!v);update()});
+$('#presets').addEventListener('click',e=>{const k=e.target.dataset.preset;if(!k)return;GEMS.forEach(g=>S.w[g.id]=PRESETS[k]?PRESETS[k][g.id]||0:2);S.open=null;drawPrefs();update()});
+document.querySelectorAll('[data-basis]').forEach(b=>b.onclick=()=>{S.basis=b.dataset.basis;drawPrefs();update()});
+$('#pins').addEventListener('change',drawMap);
+$('#results').addEventListener('click',e=>{const o=e.target.closest('[data-open]');if(o)openParish(o.dataset.open);else if(e.target.closest('[data-back]')){S.open=null;drawResults();drawMap()}else if(e.target.closest('[data-retry]'))start()});
+$('#osm').addEventListener('click',e=>{if(e.target.closest('[data-osm]'))loadPlaces()});
+
+/* ---------- loading ---------- */
+async function getJson(url,opt={}){const r=await fetch(url,{...opt,signal:AbortSignal.timeout(opt.wait||20000)});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();if(j.error)throw Error(j.error.message);return j}
+async function start(){
+  $('#results').innerHTML='<h2>Ranking</h2><p class="soft">Loading city data…</p>';
+  let old=0;
+  try{
+    await Promise.all(Object.entries(SOURCES).map(async([k,u])=>{
+      try{const j=await getJson(u);if(!j.features?.length)throw Error('empty');data[k]=j;store.set('city.'+k,{t:Date.now(),j})}
+      catch(err){const c=store.get('city.'+k);if(!c)throw err;data[k]=c.j;old=c.t}
+    }));
+  }catch(err){
+    $('#results').innerHTML='<h2>Ranking</h2><div class="note err">The city’s map server did not answer, so there is nothing to rank yet.</div><div class="row"><button class="pill" data-retry>Try again</button></div>';
+    $('#osm').textContent='Waiting for city data.';return;
+  }
+  model=measure(data);drawPrefs();update();if(!map)startMap();
+  if(old)$('#results').insertAdjacentHTML('afterbegin',`<div class="note" style="margin:0 0 14px">City server unavailable. Showing the copy saved on ${new Date(old).toLocaleDateString()}.</div>`);
+  loadPlaces();
+}
+const CATS=t=>t.amenity==='marketplace'?'market':/^(library|public_bookcase)$/.test(t.amenity)?'library':t.tourism==='museum'||/^(theatre|arts_centre)$/.test(t.amenity)?'culture':t.leisure==='playground'?'play':'garden';
+async function loadPlaces(){
+  const box=$('#osm');box.hidden=false;box.textContent='Adding markets, libraries and museums from OpenStreetMap…';
+  let c=store.get('places');
+  if(!c||Date.now()-c.t>7*864e5){
+    try{
+      const b='(-0.40,-78.62,-0.04,-78.38)';
+      const q=`[out:json][timeout:40];(nwr["amenity"~"^(marketplace|library|public_bookcase|theatre|arts_centre)$"]${b};nwr["tourism"="museum"]${b};nwr["leisure"="playground"]${b};nwr["leisure"="garden"]["garden:type"="community"]${b};nwr["landuse"="allotments"]${b};);out center tags;`;
+      const j=await getJson(OVERPASS,{method:'POST',body:new URLSearchParams({data:q}),wait:45000});
+      if(!j.elements?.length)throw Error('empty');
+      c={t:Date.now(),list:j.elements.map(e=>({cat:CATS(e.tags||{}),name:e.tags?.name||'',pt:[e.lon??e.center?.lon,e.lat??e.center?.lat]})).filter(x=>x.pt[0]!=null)};
+      store.set('places',c);
+    }catch(err){if(!c){box.innerHTML='Markets, libraries and museums could not be loaded from OpenStreetMap. The ranking uses city data only.<br><button class="pill" data-osm style="margin-top:8px">Try again</button>';return}}
+  }
+  model.P.forEach(p=>GEMS.filter(g=>g.osm).forEach(g=>p.raw[g.id]=0));
+  places=c.list.filter(x=>{const p=model.find(x.pt);if(p)p.raw[x.cat]++;return p});
+  osmReady=true;box.hidden=true;drawPrefs();update();
+}
+drawPrefs();start();
+}
+</script>
+</body>
+</html>

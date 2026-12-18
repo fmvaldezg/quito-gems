@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.local
+.DS_Store
+
+# Fetch cache of the city layers, for scripts/reference.check.ts. Rebuilt on demand.
+.cache/
