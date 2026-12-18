@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { cellToParent, gridDisk } from 'h3-js';
-import { DEFAULT_TUNING, HEX_RES, type GemId } from '../src/config';
+import { cellToChildPos, cellToParent, gridDisk } from 'h3-js';
+import { TUNING, HEX_RES, type GemId } from '../src/config';
 import { bbox, dist, inside, type Feature, type Geometry, type Point } from '../src/geo';
 import {
   buildHexModel,
   cellsOrMiddle,
+  decodeHomes,
   emptyHexRaw,
   findAreas,
   hexAt,
@@ -18,6 +19,7 @@ import {
   type HexInput,
 } from '../src/hex';
 import type { ParkProps } from '../src/measure';
+import { checkHomes, DataError } from '../src/data/check';
 import { door, fc, lane, square } from './fixtures';
 
 const ALL: GemId[] = ['space', 'near', 'tree', 'bike', 'metro'];
@@ -97,6 +99,51 @@ describe('population', () => {
   });
 });
 
+describe('population over homes', () => {
+  const grid = makeGrid([PARISH]);
+  const ids = new Set(grid.map((h) => h.id));
+  const g = square(-78.515, -0.215, 0.004);
+  const census = fc([sector(g, 3000)]);
+  const cells = cellsOrMiddle(g, 11);
+
+  it('puts residents only where homes are, in proportion to them', () => {
+    const homes = new Map([[cells[0], 1], [cells[5], 3]]);
+    const placed = new Map<string, number>();
+    const r = spreadPopulation(census, ids, PARISH.box, (c, n) => placed.set(c, n), homes);
+    expect([...placed.keys()].sort()).toEqual([cells[0], cells[5]].sort());
+    expect(placed.get(cells[0])).toBeCloseTo(750, 6);
+    expect(placed.get(cells[5])).toBeCloseTo(2250, 6);
+    expect(r.total).toBeCloseTo(3000, 6);
+    expect(r.evenSectors).toBe(0);
+  });
+
+  it('spreads a sector with no homes evenly', () => {
+    const elsewhere = new Map([[cellsOrMiddle(square(-78.505, -0.205, 0.001), 11)[0], 5]]);
+    const placed = new Map<string, number>();
+    const r = spreadPopulation(census, ids, PARISH.box, (c, n) => placed.set(c, n), elsewhere);
+    expect(placed.size).toBe(cells.length);
+    expect(r.total).toBeCloseTo(3000, 6);
+    expect(r.evenSectors).toBe(1);
+  });
+
+  it('reads the prepared file format', () => {
+    const parent = cellToParent(cells[0], HEX_RES);
+    const file = { [parent]: [cellToChildPos(cells[0], HEX_RES), 4] };
+    expect([...decodeHomes(file)]).toEqual([[cells[0], 4]]);
+    const m = buildHexModel({ parishes: [PARISH], census, homes: file });
+    expect(m.hexes.find((h) => h.id === parent)!.pop).toBeCloseTo(3000, 6);
+    expect(m.hexes.reduce((s, h) => s + h.pop, 0)).toBeCloseTo(3000, 6);
+  });
+
+  it('rejects a file made for another grid', () => {
+    expect(checkHomes({ res: 11, parentRes: 9, cells: { a: [0, 2] } })).toEqual({ a: [0, 2] });
+    expect(() => checkHomes({ res: 10, parentRes: 9, cells: { a: [0, 2] } })).toThrow(DataError);
+    expect(() => checkHomes({ res: 11, parentRes: 9, cells: { a: [0] } })).toThrow(DataError);
+    expect(() => checkHomes({ res: 11, parentRes: 9, cells: { a: [0, -1] } })).toThrow(DataError);
+    expect(() => checkHomes({ res: 11, parentRes: 9, cells: {} })).toThrow(DataError);
+  });
+});
+
 describe('measures within 800 m', () => {
   it('counts a park just outside the parish', () => {
     // Park east of the parish border, outside it, listed under a rural parish.
@@ -106,6 +153,34 @@ describe('measures within 800 m', () => {
     expect(inside([-78.499, -0.2105], PARISH_GEOM)).toBe(false);
     expect(edge.raw.parks).toBe(1);
     expect(edge.raw.parkHa).toBeCloseTo(1.2, 6);
+  });
+
+  it('counts ravine area within 800 m, across the parish border', () => {
+    // A 1 ha ravine just east of the parish, outside it.
+    const outside = square(-78.4995, -0.211, 0.001);
+    const m = model({ ravines: fc([{ type: 'Feature', geometry: outside, properties: { superf_ha: 1 } }]) });
+    const edge = m.hexes.reduce((a, b) => (dist(b.center, [-78.4995, -0.2105]) < dist(a.center, [-78.4995, -0.2105]) ? b : a));
+    expect(edge.raw.ravineHa).toBeCloseTo(1, 6);
+    expect(hexValue(edge, 'ravine', TUNING)).toBeCloseTo(1, 6);
+    const far = m.hexes.reduce((a, b) => (dist(b.center, [-78.4995, -0.2105]) > dist(a.center, [-78.4995, -0.2105]) ? b : a));
+    expect(far.raw.ravineHa).toBe(0);
+  });
+
+  it('averages street photo greenness within 800 m, with no value under 10 photos', () => {
+    const photo = (pt: Point, greenview: number) => ({ type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates: pt }, properties: { greenview } });
+    const near = Array.from({ length: 12 }, (_, i) => photo([-78.51 + i * 0.0001, -0.21], i < 6 ? 10 : 30));
+    const m = model({ gvi: fc(near) });
+    const mid = m.hexes.reduce((a, b) => (dist(b.center, [-78.51, -0.21]) < dist(a.center, [-78.51, -0.21]) ? b : a));
+    expect(mid.raw.leafyN).toBe(12);
+    expect(hexValue(mid, 'leafy', TUNING)).toBeCloseTo(20, 6);
+    const few = model({ gvi: fc(near.slice(0, 9)) });
+    const mid2 = few.hexes.find((h) => h.id === mid.id)!;
+    expect(hexValue(mid2, 'leafy', TUNING)).toBeNull();
+    // With no value it is left out, so a hexagon still gets a score from its other gems.
+    const r = rankHexes(few.hexes, ['leafy', 'space'], { leafy: 1, space: 1 }, TUNING);
+    const x = r.all.find((y) => y.hex.id === mid.id)!;
+    expect(x.points!.leafy).toBeNull();
+    expect(x.score).not.toBeNull();
   });
 
   it('shares a park’s area over its cells, so a hexagon gets the part within reach', () => {
@@ -129,7 +204,7 @@ describe('measures within 800 m', () => {
     });
     const mid = m.hexes.find((h) => dist(h.center, [-78.51, -0.21]) < 300)!;
     expect(mid.raw.parks).toBe(2);
-    expect(hexValue(mid, 'tree', DEFAULT_TUNING)).toBeCloseTo(50, 6);
+    expect(hexValue(mid, 'tree', TUNING)).toBeCloseTo(50, 6);
   });
 
   it('adds only existing bike lane within reach', () => {
@@ -142,9 +217,9 @@ describe('measures within 800 m', () => {
     expect(mid.raw.bikeKm).toBeLessThan(1.2);
   });
 
-  it('scores the Metro as 1600 minus the distance, and 0 beyond it', () => {
-    const t = DEFAULT_TUNING;
-    expect(hexValue(hexWith('x', 100, { metroM: 400 }), 'metro', t)).toBe(1200);
+  it('scores the Metro as the full distance minus the distance, and 0 beyond it', () => {
+    const t = TUNING;
+    expect(hexValue(hexWith('x', 100, { metroM: 400 }), 'metro', t)).toBe(t.metroFullM - 400);
     expect(hexValue(hexWith('x', 100, { metroM: 2000 }), 'metro', t)).toBe(0);
     expect(hexValue(hexWith('x', 100), 'metro', t)).toBe(0); // no entrance at all
     const m = model({ metro: fc([door([-78.51, -0.21]), door(null)]) });
@@ -157,7 +232,7 @@ describe('measures within 800 m', () => {
       parks: fc([parkF(square(-78.5015, -0.2015, 0.001), { area_ha: 1 })]),
       metro: fc([door([-78.501, -0.201])]),
     });
-    const r = rankHexes(m.hexes, ALL, EQUAL, DEFAULT_TUNING);
+    const r = rankHexes(m.hexes, ALL, EQUAL, TUNING);
     const far = r.all.find((x) => dist(x.hex.center, [-78.518, -0.218]) < 300)!;
     expect(far.scored).toBe(true);
     expect(far.score).toBe(0);
@@ -184,7 +259,7 @@ describe('ranking hexagons', () => {
       hexWith('b', 1000, { parkHa: 2 }),
       hexWith('forest', 10, { parkHa: 500 }), // a big park where nobody lives
     ];
-    const r = rankHexes(hexes, ['space'], { space: 1 }, DEFAULT_TUNING);
+    const r = rankHexes(hexes, ['space'], { space: 1 }, TUNING);
     expect(r.all[2]).toMatchObject({ scored: false, score: null, points: null });
     expect(r.all[1].score).toBe(100);
     expect(r.all[0].score).toBe(0);
@@ -192,7 +267,7 @@ describe('ranking hexagons', () => {
   });
 
   it('lists nothing when every slider is off', () => {
-    const r = rankHexes([hexWith('a', 1000, { parkHa: 1 })], ['space'], { space: 0 }, DEFAULT_TUNING);
+    const r = rankHexes([hexWith('a', 1000, { parkHa: 1 })], ['space'], { space: 0 }, TUNING);
     expect(r.order).toEqual([]);
   });
 });
@@ -209,7 +284,7 @@ describe('areas', () => {
       hexWith(h.id, h.id === far ? 0 : 1000, { parkHa: h.id === far ? 999 : ring.includes(h.id) ? 50 + ring.indexOf(h.id) : 1 }),
     );
     hexes.forEach((h, i) => (h.parish = grid[i].parish));
-    const r = rankHexes(hexes, ['space'], { space: 1 }, DEFAULT_TUNING);
+    const r = rankHexes(hexes, ['space'], { space: 1 }, TUNING);
     const areas = findAreas(r.order, 0.15, 10);
     for (const a of areas) for (const id of a.ids) expect(r.all.find((x) => x.hex.id === id)!.scored).toBe(true);
     expect(areas.some((a) => a.ids.includes(far))).toBe(false);
@@ -218,9 +293,24 @@ describe('areas', () => {
     expect(areas[0].parish).toBe('TEST');
   });
 
+  it('keeps each area inside one parish', () => {
+    // c and its neighbours are the best hexagons; c is in parish B, its neighbours in A.
+    const hexes = grid.map((h) => hexWith(h.id, 1000, { parkHa: ring.includes(h.id) ? 50 : 1 }));
+    for (const h of hexes) h.parish = h.id === c ? 'B' : 'A';
+    const r = rankHexes(hexes, ['space'], { space: 1 }, TUNING);
+    const areas = findAreas(r.order, ring.length / grid.length, 10);
+    const parishOf = new Map(hexes.map((h) => [h.id, h.parish]));
+    for (const a of areas) for (const id of a.ids) expect(parishOf.get(id)).toBe(a.parish);
+    const b = areas.find((a) => a.parish === 'B')!;
+    expect(b.ids).toEqual([c]);
+    expect(b.best.hex.id).toBe(c);
+    // Without the parish split, c would join its neighbours into one area.
+    expect(areas.filter((a) => a.parish === 'A').reduce((s, a) => s + a.ids.length, 0)).toBe(ring.length - 1);
+  });
+
   it('takes the top share of scored hexagons', () => {
     const hexes = grid.map((h, i) => hexWith(h.id, 1000, { parkHa: i + 1 }));
-    const r = rankHexes(hexes, ['space'], { space: 1 }, DEFAULT_TUNING);
+    const r = rankHexes(hexes, ['space'], { space: 1 }, TUNING);
     const areas = findAreas(r.order, 0.1, 100);
     const used = areas.reduce((s, a) => s + a.ids.length, 0);
     expect(used).toBe(Math.ceil(grid.length * 0.1));
@@ -228,11 +318,11 @@ describe('areas', () => {
 
   it('leaves out hexagons that score 0, and sorts areas by average score', () => {
     const hexes = grid.map((h) => hexWith(h.id, 1000));
-    const r = rankHexes(hexes, ['space'], { space: 1 }, DEFAULT_TUNING);
+    const r = rankHexes(hexes, ['space'], { space: 1 }, TUNING);
     expect(findAreas(r.order, 0.5, 10)).toEqual([]);
 
     const some = grid.map((h, i) => hexWith(h.id, 1000, { parkHa: i % 7 === 0 ? i : 0 }));
-    const r2 = rankHexes(some, ['space'], { space: 1 }, DEFAULT_TUNING);
+    const r2 = rankHexes(some, ['space'], { space: 1 }, TUNING);
     const areas = findAreas(r2.order, 1, 10);
     for (let i = 1; i < areas.length; i++) expect(areas[i - 1].score).toBeGreaterThanOrEqual(areas[i].score);
   });

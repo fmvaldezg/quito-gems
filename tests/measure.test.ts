@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   addBikes,
   addMetroAndCenters,
+  addLeafy,
   addParks,
+  addRavines,
   makeParishes,
   measure,
   metroPoints,
@@ -11,7 +13,7 @@ import {
   value,
 } from '../src/measure';
 import { inside } from '../src/geo';
-import { door, EAST, fc, lane, park, WEST } from './fixtures';
+import { door, EAST, fc, lane, park, square, WEST } from './fixtures';
 
 const two = () => makeParishes(fc([WEST, EAST]));
 
@@ -142,6 +144,47 @@ describe('Metro coverage', () => {
     const ps = two();
     addMetroAndCenters(ps, []);
     for (const p of ps) expect(inside(p.center, p.geometry)).toBe(true);
+  });
+});
+
+describe('ravines', () => {
+  const ravine = (g: ReturnType<typeof square>, ha: number) => ({ type: 'Feature' as const, geometry: g, properties: { superf_ha: ha } });
+
+  it('estimates the share of the parish that is ravine, as % or m² per resident', () => {
+    const ps = two();
+    // The west half of WEST (0.005° of its 0.01° width), and nothing in EAST.
+    addRavines(ps, fc([ravine({ type: 'Polygon', coordinates: [[[-78.51, -0.2], [-78.505, -0.2], [-78.505, -0.19], [-78.51, -0.19], [-78.51, -0.2]]] }, 61)]));
+    expect(value(ps[0], 'ravine', 'area')).toBeGreaterThan(45);
+    expect(value(ps[0], 'ravine', 'area')).toBeLessThan(55);
+    // About 61 ha for 10,000 residents: about 61 m² each.
+    expect(value(ps[0], 'ravine', 'people')).toBeGreaterThan(55);
+    expect(value(ps[0], 'ravine', 'people')).toBeLessThan(67);
+    expect(value(ps[1], 'ravine', 'area')).toBe(0);
+  });
+
+  it('splits a ravine across a border by where it lies', () => {
+    const ps = two();
+    // Straddles the border at x -78.50: two thirds in WEST, one third in EAST.
+    addRavines(ps, fc([ravine({ type: 'Polygon', coordinates: [[[-78.502, -0.2], [-78.499, -0.2], [-78.499, -0.19], [-78.502, -0.19], [-78.502, -0.2]]] }, 33)]));
+    expect(ps[0].raw.ravineHa / ps[1].raw.ravineHa).toBeGreaterThan(1.6);
+    expect(ps[0].raw.ravineHa / ps[1].raw.ravineHa).toBeLessThan(2.5);
+  });
+});
+
+describe('leafy streets', () => {
+  const photo = (x: number, greenview: number) => ({ type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates: [x, -0.195] as [number, number] }, properties: { greenview } });
+
+  it('averages the photos inside the parish, with no value under 50 photos', () => {
+    const ps = two();
+    const west = Array.from({ length: 60 }, (_, i) => photo(-78.509 + i * 0.0001, i % 2 ? 10 : 20));
+    const east = Array.from({ length: 49 }, (_, i) => photo(-78.499 + i * 0.0001, 40));
+    addLeafy(ps, fc([...west, ...east]));
+    expect(value(ps[0], 'leafy', 'area')).toBeCloseTo(15, 6);
+    expect(value(ps[0], 'leafy', 'people')).toBeCloseTo(15, 6);
+    expect(value(ps[1], 'leafy', 'area')).toBeNull();
+    // Running it again does not add twice.
+    addLeafy(ps, fc(west));
+    expect(ps[0].raw.leafyN).toBe(60);
   });
 });
 

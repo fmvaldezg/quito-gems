@@ -3,14 +3,16 @@
 // Each hexagon is measured by what lies within walking distance of its center, not by what
 // falls inside it: cells are small, and a park across the street should count.
 
-import { cellToBoundary, cellToLatLng, cellToParent, gridDisk, latLngToCell, polygonToCells } from 'h3-js';
+import { cellToBoundary, cellToLatLng, cellToParent, childPosToCell, gridDisk, latLngToCell, polygonToCells } from 'h3-js';
 import {
   BIKE_EXISTING,
   BIKE_PIECE_M,
   CELL_RES,
   HEX_RES,
+  LEAFY_MIN_NEAR,
   TREE_DATA_OK,
   WALK_M,
+  isPlaceGem,
   type GemId,
   type Tuning,
   type Weights,
@@ -29,8 +31,8 @@ import {
   type Geometry,
   type Point,
 } from './geo';
-import { metroPoints, type BikeProps, type ParkProps } from './measure';
-import { points } from './score';
+import { metroPoints, type BikeProps, type GviProps, type ParkProps, type PlaceCounts, type PlaceProps, type RavineProps } from './measure';
+import { pointsByGem, weightedScore, type Points } from './score';
 
 export interface CensusProps {
   pobT?: number | null;
@@ -48,6 +50,13 @@ export interface HexRaw {
   bikeKm: number;
   /** Metres to the nearest Metro entrance, straight line. Infinity if there is none. */
   metroM: number;
+  /** Hectares of protected ravine within walking distance. */
+  ravineHa: number;
+  /** Sum and number of street photo greenness values within walking distance. */
+  leafySum: number;
+  leafyN: number;
+  /** Places within walking distance, per place gem. */
+  places: PlaceCounts;
 }
 
 export interface Hex {
@@ -58,6 +67,8 @@ export interface Hex {
   /** Estimated residents, from census sectors spread over fine cells. */
   pop: number;
   raw: HexRaw;
+  /** Index of the barrio its center is in, if barrios were loaded. */
+  barrio?: number;
 }
 
 /* ---------- cells ---------- */
@@ -132,7 +143,7 @@ export class PointIndex<T> {
 /* ---------- building the model ---------- */
 
 export function emptyHexRaw(): HexRaw {
-  return { parkHa: 0, parks: 0, treeHa: 0, treeBase: 0, bikeKm: 0, metroM: Infinity };
+  return { parkHa: 0, parks: 0, treeHa: 0, treeBase: 0, bikeKm: 0, metroM: Infinity, ravineHa: 0, leafySum: 0, leafyN: 0, places: {} };
 }
 
 /** Hexagons whose centers fall in the parishes. A hexagon belongs to the first parish that claims it. */
@@ -156,33 +167,70 @@ export interface PopulationResult {
   total: number;
   /** Sum of `pobT` of the sectors lying wholly inside the grid. */
   insideSectors: number;
+  /** Sectors spread evenly over their area, for want of homes (all of them without `homes`). */
+  evenSectors: number;
 }
 
-/** Spread each sector's residents evenly over its fine cells, then add them up per hexagon. */
-export function spreadPopulation(census: FeatureCollection<CensusProps>, grid: Set<string>, gridBox: BBox): PopulationResult {
+/** Called with each fine cell and the residents placed in it, inside the grid or not. */
+export type CellSink = (cell: string, residents: number) => void;
+
+/**
+ * Homes per fine cell, as stored in the prepared file: for each hexagon (resolution 9), a flat
+ * list of [child position, homes, child position, homes, ...] for its resolution 11 cells.
+ */
+export type HomeCells = Record<string, number[]>;
+
+/** Expands the prepared file into homes per fine cell id. */
+export function decodeHomes(cells: HomeCells): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [parent, list] of Object.entries(cells)) {
+    for (let i = 0; i + 1 < list.length; i += 2) out.set(childPosToCell(list[i], parent, CELL_RES), list[i + 1]);
+  }
+  return out;
+}
+
+/**
+ * Spread each sector's residents over its fine cells, then add them up per hexagon. With
+ * `homes`, residents go to the cells with census buildings that may be homes, in proportion to
+ * how many each has; a sector with none of them in its cells is spread evenly over its area.
+ * Without `homes`, every sector is spread evenly. Sectors entirely outside `box` are skipped.
+ */
+export function spreadPopulation(
+  census: FeatureCollection<CensusProps>,
+  grid: Set<string>,
+  box: BBox,
+  onCell?: CellSink,
+  homes?: Map<string, number>,
+): PopulationResult {
   const byHex = new Map<string, number>();
   let total = 0;
   let insideSectors = 0;
+  let evenSectors = 0;
   for (const f of census.features) {
     const pop = Number(f.properties.pobT) || 0;
     if (pop <= 0 || !f.geometry) continue;
     const b = bbox(f.geometry);
-    // Skip sectors that cannot touch the grid. Saves time on big rural sectors.
-    if (b[0] > gridBox[2] || b[2] < gridBox[0] || b[1] > gridBox[3] || b[3] < gridBox[1]) continue;
+    // Skip sectors that cannot touch the area. Saves time on big rural sectors.
+    if (b[0] > box[2] || b[2] < box[0] || b[1] > box[3] || b[3] < box[1]) continue;
     const cells = cellsOrMiddle(f.geometry, CELL_RES);
     if (!cells.length) continue;
-    const share = pop / cells.length;
+    const weights = homes ? cells.map((c) => homes.get(c) ?? 0) : null;
+    const sum = weights ? weights.reduce((s, w) => s + w, 0) : 0;
+    if (!sum) evenSectors++;
     let allInside = true;
-    for (const c of cells) {
+    cells.forEach((c, i) => {
+      const share = sum ? (pop * weights![i]) / sum : pop / cells.length;
+      if (!share) return;
+      onCell?.(c, share);
       const h = cellToParent(c, HEX_RES);
       if (grid.has(h)) {
         byHex.set(h, (byHex.get(h) ?? 0) + share);
         total += share;
       } else allInside = false;
-    }
+    });
     if (allInside) insideSectors += pop;
   }
-  return { byHex, total, insideSectors };
+  return { byHex, total, insideSectors, evenSectors };
 }
 
 export interface ParkCell {
@@ -210,6 +258,17 @@ export function parkCells(parks: FeatureCollection<ParkProps>): ParkCell[] {
   return out;
 }
 
+/** Cover each ravine with fine cells and share its area equally among them, as for parks. */
+export function ravineCells(ravines: FeatureCollection<RavineProps>): { pt: Point; ha: number }[] {
+  const out: { pt: Point; ha: number }[] = [];
+  for (const f of ravines.features) {
+    const cells = cellsOrMiddle(f.geometry, CELL_RES);
+    const ha = (f.properties.superf_ha || 0) / (cells.length || 1);
+    for (const c of cells) out.push({ pt: cellPoint(c), ha });
+  }
+  return out;
+}
+
 export interface BikePiece {
   pt: Point;
   km: number;
@@ -224,23 +283,71 @@ export function bikePieces(bikes: FeatureCollection<BikeProps>): BikePiece[] {
   return out;
 }
 
+/** The gems, indexed for "everything within walking distance of a point". Built once. */
+export interface WalkIndex {
+  parks: PointIndex<ParkCell>;
+  bikes: PointIndex<BikePiece>;
+  doors: Point[];
+  /** Each place's gem. */
+  places: PointIndex<PlaceProps['cat']>;
+  /** Hectares of ravine per fine cell. */
+  ravines: PointIndex<number>;
+  /** Greenness of each street photo point. */
+  gvi: PointIndex<number>;
+}
+
+export function walkIndex(d: {
+  parks?: FeatureCollection<ParkProps>;
+  bikes?: FeatureCollection<BikeProps>;
+  metro?: FeatureCollection;
+  places?: FeatureCollection<PlaceProps>;
+  ravines?: FeatureCollection<RavineProps>;
+  gvi?: FeatureCollection<GviProps>;
+}): WalkIndex {
+  return {
+    gvi: new PointIndex(
+      (d.gvi?.features ?? []).flatMap((f) => {
+        const v = f.properties.greenview;
+        return f.geometry?.type === 'Point' && typeof v === 'number' && Number.isFinite(v) ? [{ pt: f.geometry.coordinates, item: v }] : [];
+      }),
+    ),
+    ravines: new PointIndex((d.ravines ? ravineCells(d.ravines) : []).map((c) => ({ pt: c.pt, item: c.ha }))),
+    parks: new PointIndex((d.parks ? parkCells(d.parks) : []).map((c) => ({ pt: c.pt, item: c }))),
+    bikes: new PointIndex((d.bikes ? bikePieces(d.bikes) : []).map((b) => ({ pt: b.pt, item: b }))),
+    doors: metroPoints(d.metro),
+    places: new PointIndex(
+      (d.places?.features ?? []).flatMap((f) =>
+        f.geometry?.type === 'Point' ? [{ pt: f.geometry.coordinates, item: f.properties.cat }] : [],
+      ),
+    ),
+  };
+}
+
+/** What lies within walking distance of one point. */
+export function measureAt(pt: Point, ix: WalkIndex): HexRaw {
+  const r = emptyHexRaw();
+  const seen = new Set<number>();
+  ix.parks.near(pt, WALK_M, (c) => {
+    r.parkHa += c.ha;
+    r.treeHa += c.treeHa;
+    r.treeBase += c.treeBase;
+    seen.add(c.park);
+  });
+  r.parks = seen.size;
+  ix.bikes.near(pt, WALK_M, (b) => (r.bikeKm += b.km));
+  for (const d of ix.doors) r.metroM = Math.min(r.metroM, dist(pt, d));
+  ix.places.near(pt, WALK_M, (cat) => (r.places[cat] = (r.places[cat] ?? 0) + 1));
+  ix.ravines.near(pt, WALK_M, (ha) => (r.ravineHa += ha));
+  ix.gvi.near(pt, WALK_M, (v) => {
+    r.leafySum += v;
+    r.leafyN++;
+  });
+  return r;
+}
+
 /** Measure what lies within walking distance of each hexagon's center. Works in place. */
-export function measureHexes(hexes: Hex[], parks: ParkCell[], bikes: BikePiece[], doors: Point[]): void {
-  const parkIndex = new PointIndex(parks.map((c) => ({ pt: c.pt, item: c })));
-  const bikeIndex = new PointIndex(bikes.map((b) => ({ pt: b.pt, item: b })));
-  for (const h of hexes) {
-    const r = h.raw;
-    const seen = new Set<number>();
-    parkIndex.near(h.center, WALK_M, (c) => {
-      r.parkHa += c.ha;
-      r.treeHa += c.treeHa;
-      r.treeBase += c.treeBase;
-      seen.add(c.park);
-    });
-    r.parks = seen.size;
-    bikeIndex.near(h.center, WALK_M, (b) => (r.bikeKm += b.km));
-    for (const d of doors) r.metroM = Math.min(r.metroM, dist(h.center, d));
-  }
+export function measureHexes(hexes: Hex[], ix: WalkIndex): void {
+  for (const h of hexes) h.raw = measureAt(h.center, ix);
 }
 
 export interface HexInput {
@@ -248,7 +355,12 @@ export interface HexInput {
   parks?: FeatureCollection<ParkProps>;
   bikes?: FeatureCollection<BikeProps>;
   metro?: FeatureCollection;
+  places?: FeatureCollection<PlaceProps>;
+  ravines?: FeatureCollection<RavineProps>;
+  gvi?: FeatureCollection<GviProps>;
   census: FeatureCollection<CensusProps>;
+  /** Homes per fine cell, from the prepared file. Without it, sectors are spread evenly. */
+  homes?: HomeCells;
 }
 
 export interface HexModel {
@@ -258,28 +370,38 @@ export interface HexModel {
     population: number;
     /** Sum of `pobT` of the census sectors lying wholly inside the grid. */
     insideSectors: number;
+    /** Census sectors spread evenly over their area rather than over homes. */
+    evenSectors: number;
   };
 }
 
+export interface HexOptions {
+  /** A ready index, when the caller shares it with barrio mode. */
+  index?: WalkIndex;
+  /** Receives every fine cell's residents (see spreadPopulation). */
+  onCell?: CellSink;
+  /** Area whose census sectors are spread. Defaults to the parishes' box. */
+  box?: BBox;
+}
+
 /** Everything that does not depend on the sliders. Run once after loading. */
-export function buildHexModel(d: HexInput): HexModel {
+export function buildHexModel(d: HexInput, o: HexOptions = {}): HexModel {
   const hexes = makeGrid(d.parishes);
   const ids = new Set(hexes.map((h) => h.id));
-  const pop = spreadPopulation(d.census, ids, unionBox(d.parishes.map((p) => p.box)));
+  const box = o.box ?? unionBox(d.parishes.map((p) => p.box));
+  const pop = spreadPopulation(d.census, ids, box, o.onCell, d.homes ? decodeHomes(d.homes) : undefined);
   for (const h of hexes) h.pop = pop.byHex.get(h.id) ?? 0;
-  measureHexes(
-    hexes,
-    d.parks ? parkCells(d.parks) : [],
-    d.bikes ? bikePieces(d.bikes) : [],
-    metroPoints(d.metro),
-  );
-  return { hexes, stats: { population: pop.total, insideSectors: pop.insideSectors } };
+  measureHexes(hexes, o.index ?? walkIndex(d));
+  return { hexes, stats: { population: pop.total, insideSectors: pop.insideSectors, evenSectors: pop.evenSectors } };
 }
 
 /* ---------- scoring (redone when a slider moves) ---------- */
 
-/** The number a gem is ranked on, for one hexagon. */
-export function hexValue(h: Hex, id: GemId, t: Tuning): number {
+/**
+ * The number a gem is ranked on, for one hexagon (or a barrio, measured the same way), or null
+ * if the gem has no data there.
+ */
+export function hexValue(h: { raw: HexRaw }, id: GemId, t: Tuning): number | null {
   const r = h.raw;
   switch (id) {
     case 'space':
@@ -292,15 +414,21 @@ export function hexValue(h: Hex, id: GemId, t: Tuning): number {
       return r.bikeKm;
     case 'metro':
       return Math.max(0, t.metroFullM - r.metroM);
+    case 'ravine':
+      return r.ravineHa;
+    case 'leafy':
+      return r.leafyN >= LEAFY_MIN_NEAR ? r.leafySum / r.leafyN : null;
   }
+  // A place gem: places within walking distance.
+  return isPlaceGem(id) ? (r.places[id] ?? 0) : 0;
 }
 
 export interface HexScored {
   hex: Hex;
   /** False when too few people live there: no points, no score, not compared. */
   scored: boolean;
-  points: Record<GemId, number> | null;
-  /** Weighted average of the points, or null if not scored or every weight is 0. */
+  points: Points | null;
+  /** Weighted average of the points with data, or null if not scored, every weight is 0 or no weighted gem has data. */
   score: number | null;
 }
 
@@ -313,18 +441,15 @@ export interface HexRanking {
 
 /** Same points and weighting as parish mode, comparing only the hexagons where people live. */
 export function rankHexes(hexes: Hex[], gems: GemId[], w: Weights, t: Tuning): HexRanking {
-  const total = gems.reduce((s, g) => s + (w[g] || 0), 0);
   const scored = hexes.filter((h) => h.pop >= t.minResidents);
-  const byGem = new Map(gems.map((g) => [g, points(scored.map((h) => hexValue(h, g, t)))]));
+  const pts = pointsByGem(scored, gems, (h, g) => hexValue(h, g, t));
   const index = new Map(scored.map((h, i) => [h.id, i]));
   const all = hexes.map((hex): HexScored => {
     const i = index.get(hex.id);
     if (i == null) return { hex, scored: false, points: null, score: null };
-    const pts = Object.fromEntries(gems.map((g) => [g, byGem.get(g)![i]])) as Record<GemId, number>;
-    const score = total ? gems.reduce((s, g) => s + (w[g] || 0) * pts[g], 0) / total : null;
-    return { hex, scored: true, points: pts, score };
+    return { hex, scored: true, points: pts[i], score: weightedScore(gems, w, pts[i]) };
   });
-  const order = total ? all.filter((x) => x.score != null).sort((a, b) => b.score! - a.score!) : [];
+  const order = all.filter((x) => x.score != null).sort((a, b) => b.score! - a.score!);
   return { all, order };
 }
 
@@ -336,15 +461,19 @@ export interface Area {
   /** Average score of its hexagons. */
   score: number;
   best: HexScored;
-  /** Parish key most of its hexagons are in. */
+  /** Parish key all of its hexagons are in. */
   parish: string;
+  /** Index of the barrio its best hexagon is in, or -1 if none. */
+  barrio: number;
   pop: number;
   box: BBox;
 }
 
 /**
  * Takes the top `share` of scored hexagons (and any tied with the last one), joins those that
- * touch into areas, and returns the best `limit` areas by average score.
+ * touch and share a parish into areas, and returns the best `limit` areas by average score.
+ * Keeping each area inside one parish stops neighbouring groups merging into one huge area,
+ * and keeps its best hexagon (which names it) in the parish it is listed under.
  * Unscored hexagons and hexagons scoring 0 never form part of an area.
  */
 export function findAreas(order: HexScored[], share: number, limit: number): Area[] {
@@ -358,6 +487,7 @@ export function findAreas(order: HexScored[], share: number, limit: number): Are
   const areas: Area[] = [];
   for (const start of top.keys()) {
     if (done.has(start)) continue;
+    const parish = top.get(start)!.hex.parish;
     const group: HexScored[] = [];
     const queue = [start];
     done.add(start);
@@ -365,21 +495,19 @@ export function findAreas(order: HexScored[], share: number, limit: number): Are
       const id = queue.pop()!;
       group.push(top.get(id)!);
       for (const n of gridDisk(id, 1)) {
-        if (top.has(n) && !done.has(n)) {
+        if (top.has(n) && !done.has(n) && top.get(n)!.hex.parish === parish) {
           done.add(n);
           queue.push(n);
         }
       }
     }
-    const count = new Map<string, number>();
-    for (const x of group) count.set(x.hex.parish, (count.get(x.hex.parish) ?? 0) + 1);
     const best = group.reduce((a, b) => (b.score! > a.score! ? b : a));
-    const parish = [...count].reduce((a, b) => (b[1] > a[1] || (b[1] === a[1] && b[0] === best.hex.parish) ? b : a))[0];
     areas.push({
       ids: group.map((x) => x.hex.id),
       score: group.reduce((s, x) => s + x.score!, 0) / group.length,
       best,
       parish,
+      barrio: best.hex.barrio ?? -1,
       pop: group.reduce((s, x) => s + x.hex.pop, 0),
       box: unionBox(group.map((x) => hexBox(x.hex.id))),
     });

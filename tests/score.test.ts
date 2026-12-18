@@ -19,6 +19,12 @@ describe('points', () => {
     expect(points([0, 0, 0])).toEqual([0, 0, 0]);
   });
 
+  it('leaves missing values out of the comparison', () => {
+    // Without the nulls, 1 and 3 are compared only with each other.
+    expect(points([null, 1, 3, null])).toEqual([null, 0, 100, null]);
+    expect(points([null, null])).toEqual([null, null]);
+  });
+
   it('never returns NaN', () => {
     expect(points([NaN, 2])).toEqual([0, 100]);
     expect(points([7])).toEqual([100]);
@@ -59,6 +65,24 @@ describe('rank', () => {
     expect(r.order).toEqual([]);
     expect(r.all.every((x) => x.score === null)).toBe(true);
     expect(rank([a, b, c], GEMS, {}, 'area').order).toEqual([]);
+  });
+
+  it('averages only the gems with data, and leaves out a parish with none', () => {
+    const n = 60; // enough street photo points (LEAFY_MIN_PARISH is 50)
+    const p1 = parish('P1', { parkHa: 30, leafySum: 10 * n, leafyN: n });
+    const p2 = parish('P2', { parkHa: 20, leafySum: 20 * n, leafyN: n });
+    const p3 = parish('P3', { parkHa: 10, leafySum: 0, leafyN: 3 }); // too few photos
+    const r = rank([p1, p2, p3], ['space', 'leafy'], { space: 1, leafy: 1 }, 'area');
+    const by = (name: string) => r.all.find((x) => x.parish.name === name)!;
+    expect(by('P3').points.leafy).toBeNull();
+    // P3 scores on park space alone: 0 points of 0.
+    expect(by('P3').score).toBe(0);
+    // P1 and P2 are compared on leafy streets only with each other.
+    expect(by('P2').points.leafy).toBe(100);
+    expect(by('P1').points.leafy).toBe(0);
+    const only = rank([p1, p2, p3], ['space', 'leafy'], { space: 0, leafy: 1 }, 'area');
+    expect(only.order.map((x) => x.parish.name)).toEqual(['P2', 'P1']);
+    expect(only.all.find((x) => x.parish.name === 'P3')!.score).toBeNull();
   });
 
   it('orders equal scores by name', () => {

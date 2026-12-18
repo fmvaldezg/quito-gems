@@ -1,6 +1,6 @@
 // Reading layers from the city server. Works in the browser and in Node (used by scripts/).
 
-import { layerUrl, REQUEST_TIMEOUT_MS, type SourceDef } from '../config';
+import { countUrl, layerUrl, PARALLEL_PAGES, REQUEST_TIMEOUT_MS, type SourceDef } from '../config';
 import type { Feature, FeatureCollection } from '../geo';
 import { checkLayer, DataError, exceededLimit, throwIfServerError, type Checked } from './check';
 
@@ -32,6 +32,34 @@ export async function fetchLayer(def: SourceDef, fetchFn: FetchFn = fetch): Prom
     if (!exceededLimit(j) || !got.length) {
       return checkLayer(def, { ...first, features });
     }
+    if (def.parallelPages) {
+      features.push(...(await otherPages(def, got.length, fetchFn)));
+      return checkLayer(def, { ...first, features });
+    }
   }
   throw new DataError(`${def.id}: more than ${MAX_PAGES} pages`);
+}
+
+/**
+ * The pages after the first, `PARALLEL_PAGES` at a time, once the row count is known. Throws if
+ * the pages do not add up to the count, so a half-read layer is never used.
+ */
+async function otherPages(def: SourceDef, pageSize: number, fetchFn: FetchFn): Promise<Feature[]> {
+  const c = (await getJson(countUrl(def), fetchFn)) as { count?: unknown };
+  const count = Number(c.count);
+  if (!Number.isInteger(count) || count < pageSize) throw new DataError(`${def.id}: bad row count`);
+  const offsets: number[] = [];
+  for (let o = pageSize; o < count; o += pageSize) offsets.push(o);
+  if (offsets.length >= MAX_PAGES) throw new DataError(`${def.id}: more than ${MAX_PAGES} pages`);
+  const pages: Feature[][] = [];
+  for (let i = 0; i < offsets.length; i += PARALLEL_PAGES) {
+    const wave = offsets.slice(i, i + PARALLEL_PAGES).map(async (o) => {
+      const j = (await getJson(layerUrl(def, o), fetchFn)) as Partial<FeatureCollection>;
+      return Array.isArray(j.features) ? j.features : [];
+    });
+    pages.push(...(await Promise.all(wave)));
+  }
+  const rest = pages.flat();
+  if (pageSize + rest.length !== count) throw new DataError(`${def.id}: got ${pageSize + rest.length} of ${count} rows`);
+  return rest;
 }

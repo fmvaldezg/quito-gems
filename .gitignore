@@ -3,5 +3,5 @@ dist/
 *.local
 .DS_Store
 
-# Local copies of city data. Never commit them: the license is not confirmed.
+# Fetch cache of the city layers, for scripts/reference.check.ts. Rebuilt on demand.
 .cache/

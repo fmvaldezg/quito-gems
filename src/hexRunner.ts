@@ -1,16 +1,16 @@
-// Runs buildHexModel in a Web Worker, or on the main thread if workers are not available.
+// Runs buildModel in a Web Worker, or on the main thread if workers are not available.
 
-import type { HexInput, HexModel } from './hex';
+import type { Model, ModelInput } from './model';
 
-type Reply = { ok: true; model: HexModel; ms: number } | { ok: false; error: string };
+type Reply = { ok: true; model: Model; ms: number } | { ok: false; error: string };
 
-async function onMainThread(input: HexInput): Promise<{ model: HexModel; ms: number }> {
-  const { buildHexModel } = await import('./hex');
+async function onMainThread(input: ModelInput): Promise<{ model: Model; ms: number }> {
+  const { buildModel } = await import('./model');
   const t = performance.now();
-  return { model: buildHexModel(input), ms: performance.now() - t };
+  return { model: buildModel(input), ms: performance.now() - t };
 }
 
-export function computeHexes(input: HexInput): Promise<{ model: HexModel; ms: number }> {
+export function computeModel(input: ModelInput): Promise<{ model: Model; ms: number }> {
   let worker: Worker;
   try {
     worker = new Worker(new URL('./hex.worker.ts', import.meta.url), { type: 'module' });
